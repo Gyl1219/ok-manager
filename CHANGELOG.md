@@ -3,6 +3,11 @@
 Each release has a `## vX.Y.Z (YYYY-MM-DD)` section. The release workflow copies the section of the
 tagged version into the GitHub release notes, and OK-Manager shows it as the update notes.
 
+## v0.1.13 (2026-12-03)
+- Auto-detect ok-script projects installed via the pyappify installer (supporting both `.exe` setup versions such as `ok-ww.exe` and `.cmd` portable versions, nested pyappify shortcuts, and Windows Uninstall registry entries).
+- Launch pyappify-installed ok-script projects directly with their bundled Python and main script instead of going through the wrapper `.exe`/`.cmd` launcher (with automatic fallback if bundled Python is not present).
+- Updated `ok-nte` queue arguments to `-t DailyRoutineTask -e --auto-start true`.
+
 ## v0.1.12 (2026-12-03)
 - Startup apps are now kept from starting in the child session for up to 3 minutes while it logs on, including Startup folder items that could raise UAC prompts there. Original settings are restored afterwards, also after a crash.
 - Added a "Don't start in child session" list in Settings: selected logon tasks of your account (such as Clash Verge) are disabled temporarily while connecting, so they no longer pop up on the main desktop.
