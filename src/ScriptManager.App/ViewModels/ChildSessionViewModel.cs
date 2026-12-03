@@ -83,6 +83,7 @@ public partial class ChildSessionViewModel : ViewModelBase
 
         OnPropertyChanged(nameof(IsWindows64BitDisplay));
         OnPropertyChanged(nameof(IsChildSessionsEnabledDisplay));
+        OnPropertyChanged(nameof(IsRdpHardwareGpuEnabledDisplay));
         OnPropertyChanged(nameof(IsAgentConnectedDisplay));
         OnPropertyChanged(nameof(ConnectionStatusText));
 
@@ -142,6 +143,10 @@ public partial class ChildSessionViewModel : ViewModelBase
     private bool _isChildSessionsEnabled;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsRdpHardwareGpuEnabledDisplay))]
+    private bool _isRdpHardwareGpuEnabled;
+
+    [ObservableProperty]
     private string _termServiceStatus;
 
     [ObservableProperty]
@@ -172,6 +177,7 @@ public partial class ChildSessionViewModel : ViewModelBase
 
     public string IsWindows64BitDisplay => IsWindows64Bit ? Loc.Get("Common_Yes64Bit") : Loc.Get("Common_No");
     public string IsChildSessionsEnabledDisplay => IsChildSessionsEnabled ? Loc.Get("Common_Enabled") : Loc.Get("Common_Disabled");
+    public string IsRdpHardwareGpuEnabledDisplay => IsRdpHardwareGpuEnabled ? Loc.Get("Common_Enabled") : Loc.Get("Common_Disabled");
     public string IsAgentConnectedDisplay => IsAgentConnected ? Loc.Get("Common_Connected") : Loc.Get("Common_Disconnected");
 
     public string ConnectionStatusText => !IsSystemVersionSupported
@@ -211,6 +217,7 @@ public partial class ChildSessionViewModel : ViewModelBase
             SystemVersionDisplay = status.SystemVersionDisplay;
         IsAdministrator = status.IsAdministrator;
         IsChildSessionsEnabled = status.IsChildSessionsEnabled;
+        IsRdpHardwareGpuEnabled = status.IsRdpHardwareGpuEnabled;
         TermServiceStatus = status.TermServiceStatus;
         IsTermServiceRunning = status.IsTermServiceRunning;
         ScheduleServiceStatus = status.ScheduleServiceStatus;

@@ -16,6 +16,8 @@ namespace ScriptManager.Win32;
 public sealed class ChildSessionEnvironmentService
 {
     private static readonly Version MinimumSupportedOsVersion = new(6, 2); // Windows 8 / Server 2012
+    internal const string TerminalServicesPolicySubKey = @"SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services";
+    internal const string EnumerateHwBeforeSwValueName = "bEnumerateHWBeforeSW";
 
     public static ChildSessionSystemSupport CheckSystemSupport()
     {
@@ -225,6 +227,12 @@ public sealed class ChildSessionEnvironmentService
         var (termStatus, termRunning) = QueryService("TermService", diagnostics);
         var (schedStatus, schedRunning) = QueryService("Schedule", diagnostics);
 
+        var rdpHardwareGpuEnabled = IsRdpHardwareGpuEnabled();
+        if (!rdpHardwareGpuEnabled)
+        {
+            diagnostics.Add("远程桌面硬件 GPU 策略尚未启用（bEnumerateHWBeforeSW），点击“一键修复”可自动启用（建议重启后生效）。");
+        }
+
         uint? childSessionId = TryGetChildSessionId();
 
         if (diagnostics.Count == 0)
@@ -239,6 +247,7 @@ public sealed class ChildSessionEnvironmentService
             SystemVersionDisplay = systemSupport.OsDisplayName,
             IsAdministrator = isAdmin,
             IsChildSessionsEnabled = childEnabled,
+            IsRdpHardwareGpuEnabled = rdpHardwareGpuEnabled,
             TermServiceStatus = termStatus,
             IsTermServiceRunning = termRunning,
             ScheduleServiceStatus = schedStatus,
@@ -395,7 +404,57 @@ public sealed class ChildSessionEnvironmentService
         EnsureServiceRunning("TermService", "demand", notes);
         EnsureServiceRunning("Schedule", "auto", notes);
 
+        var (gpuOk, gpuNote) = EnableRdpHardwareGpu();
+        notes.Add(gpuNote);
+        if (!gpuOk)
+        {
+            return (false, string.Join(" ", notes));
+        }
+
         return (true, string.Join(" ", notes));
+    }
+
+    public static bool IsRdpHardwareGpuEnabled()
+    {
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(TerminalServicesPolicySubKey);
+            return EvaluateRdpHardwareGpuPolicyValue(key?.GetValue(EnumerateHwBeforeSwValueName));
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static bool EvaluateRdpHardwareGpuPolicyValue(object? rawValue) => rawValue switch
+    {
+        int i => i == 1,
+        uint u => u == 1,
+        long l => l == 1,
+        string s when int.TryParse(s, out var parsed) => parsed == 1,
+        _ => false
+    };
+
+    public static (bool Success, string Message) EnableRdpHardwareGpu()
+    {
+        try
+        {
+            using var key = Registry.LocalMachine.CreateSubKey(TerminalServicesPolicySubKey, writable: true);
+            if (key is null)
+                return (false, "打开或创建 Terminal Services 策略注册表项失败。");
+
+            var alreadyEnabled = EvaluateRdpHardwareGpuPolicyValue(key.GetValue(EnumerateHwBeforeSwValueName));
+            if (alreadyEnabled)
+                return (true, "远程桌面硬件 GPU 策略（bEnumerateHWBeforeSW=1）已处于启用状态。");
+
+            key.SetValue(EnumerateHwBeforeSwValueName, 1, RegistryValueKind.DWord);
+            return (true, "已启用远程桌面硬件 GPU 策略（bEnumerateHWBeforeSW=1，建议重启系统以确保生效）。");
+        }
+        catch (Exception ex)
+        {
+            return (false, $"启用远程桌面硬件 GPU 策略失败: {ex.Message}");
+        }
     }
 
     /// <summary>

@@ -139,4 +139,16 @@ public sealed class ChildSessionSupportTests
         var support = ChildSessionEnvironmentService.CheckSystemSupport();
         Assert.False(string.IsNullOrWhiteSpace(support.OsDisplayName));
     }
+
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(0, false)]
+    [InlineData(2, false)]
+    [InlineData("1", true)]
+    [InlineData("0", false)]
+    [InlineData(null, false)]
+    public void EvaluateRdpHardwareGpuPolicyValue_MatchesOnlyOne(object? rawValue, bool expected)
+    {
+        Assert.Equal(expected, ChildSessionEnvironmentService.EvaluateRdpHardwareGpuPolicyValue(rawValue));
+    }
 }

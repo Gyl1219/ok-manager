@@ -26,7 +26,7 @@
                 <StackPanel Spacing="10">
                     <TextBlock Text="{Binding [Child_EnvCardTitle], Source={x:Static loc:Loc.Instance}}" Classes="section-title" />
 
-                    <Grid ColumnDefinitions="240,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="6">
+                    <Grid ColumnDefinitions="240,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="6">
                         <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding [Child_LabelSystemVersion], Source={x:Static loc:Loc.Instance}}" Classes="muted" />
                         <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding SystemVersionDisplay}" FontWeight="SemiBold" />
 
@@ -36,17 +36,20 @@
                         <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding [Child_LabelWts], Source={x:Static loc:Loc.Instance}}" Classes="muted" />
                         <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding IsChildSessionsEnabledDisplay}" FontWeight="SemiBold" />
 
-                        <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding [Child_LabelTermService], Source={x:Static loc:Loc.Instance}}" Classes="muted" />
-                        <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding TermServiceStatus}" FontWeight="SemiBold" />
+                        <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding [Child_LabelRdpHardwareGpu], Source={x:Static loc:Loc.Instance}}" Classes="muted" />
+                        <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding IsRdpHardwareGpuEnabledDisplay}" FontWeight="SemiBold" />
 
-                        <TextBlock Grid.Row="4" Grid.Column="0" Text="{Binding [Child_LabelScheduleService], Source={x:Static loc:Loc.Instance}}" Classes="muted" />
-                        <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding ScheduleServiceStatus}" FontWeight="SemiBold" />
+                        <TextBlock Grid.Row="4" Grid.Column="0" Text="{Binding [Child_LabelTermService], Source={x:Static loc:Loc.Instance}}" Classes="muted" />
+                        <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding TermServiceStatus}" FontWeight="SemiBold" />
 
-                        <TextBlock Grid.Row="5" Grid.Column="0" Text="{Binding [Child_LabelActiveSession], Source={x:Static loc:Loc.Instance}}" Classes="muted" />
-                        <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding ActiveSessionDisplay}" FontWeight="SemiBold" />
+                        <TextBlock Grid.Row="5" Grid.Column="0" Text="{Binding [Child_LabelScheduleService], Source={x:Static loc:Loc.Instance}}" Classes="muted" />
+                        <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding ScheduleServiceStatus}" FontWeight="SemiBold" />
 
-                        <TextBlock Grid.Row="6" Grid.Column="0" Text="{Binding [Child_LabelAgentPipe], Source={x:Static loc:Loc.Instance}}" Classes="muted" />
-                        <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding IsAgentConnectedDisplay}" FontWeight="SemiBold" />
+                        <TextBlock Grid.Row="6" Grid.Column="0" Text="{Binding [Child_LabelActiveSession], Source={x:Static loc:Loc.Instance}}" Classes="muted" />
+                        <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding ActiveSessionDisplay}" FontWeight="SemiBold" />
+
+                        <TextBlock Grid.Row="7" Grid.Column="0" Text="{Binding [Child_LabelAgentPipe], Source={x:Static loc:Loc.Instance}}" Classes="muted" />
+                        <TextBlock Grid.Row="7" Grid.Column="1" Text="{Binding IsAgentConnectedDisplay}" FontWeight="SemiBold" />
                     </Grid>
 
                     <ItemsControl ItemsSource="{Binding Diagnostics}">

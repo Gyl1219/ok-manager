@@ -258,6 +258,7 @@ internal static partial class Translations
         ["Child_Label64Bit"] = "Windows 64位系统:",
         ["Child_LabelSystemVersion"] = "Windows 版本:",
         ["Child_LabelWts"] = "子会话功能 (WTS):",
+        ["Child_LabelRdpHardwareGpu"] = "远程桌面硬件 GPU:",
         ["Child_LabelTermService"] = "远程桌面服务 (TermService):",
         ["Child_LabelScheduleService"] = "任务计划服务 (Schedule):",
         ["Child_LabelActiveSession"] = "当前子会话 ID:",

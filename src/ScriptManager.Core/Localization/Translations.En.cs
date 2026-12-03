@@ -258,6 +258,7 @@ internal static partial class Translations
         ["Child_Label64Bit"] = "Windows 64-bit:",
         ["Child_LabelSystemVersion"] = "Windows Version:",
         ["Child_LabelWts"] = "Child Sessions (WTS):",
+        ["Child_LabelRdpHardwareGpu"] = "RDP Hardware GPU:",
         ["Child_LabelTermService"] = "Remote Desktop (TermService):",
         ["Child_LabelScheduleService"] = "Task Scheduler (Schedule):",
         ["Child_LabelActiveSession"] = "Active Session ID:",

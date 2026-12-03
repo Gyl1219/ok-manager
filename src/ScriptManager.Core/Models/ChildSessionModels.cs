@@ -20,6 +20,7 @@ public sealed class ChildSessionEnvironmentStatus
     public string SystemVersionDisplay { get; init; } = string.Empty;
     public bool IsAdministrator { get; init; }
     public bool IsChildSessionsEnabled { get; init; }
+    public bool IsRdpHardwareGpuEnabled { get; init; }
     public string TermServiceStatus { get; init; } = "Unknown";
     public bool IsTermServiceRunning { get; init; }
     public string ScheduleServiceStatus { get; init; } = "Unknown";
