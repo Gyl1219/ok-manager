@@ -2,6 +2,9 @@
 
 每个版本对应一个 `## vX.Y.Z (YYYY-MM-DD)` 小节。发布流程会把对应版本的小节写入 GitHub Release 说明，OK-Manager 内也会将其作为更新说明显示。
 
+## v0.1.14 (2026-12-03)
+- 子会话页面新增「远程桌面硬件 GPU」策略（`bEnumerateHWBeforeSW`）状态显示，「一键修复」会自动启用该策略，建议启用后重启系统。
+
 ## v0.1.13 (2026-12-03)
 - 支持自动检测通过 pyappify 安装程序安装的 ok-script 项目（同时兼容 `ok-ww.exe` 等安装版与 `.cmd` 便携版、pyappify 内部快捷方式以及 Windows 卸载注册表项）。
 - 运行通过 pyappify 安装的 ok-script 项目时，优先直接使用其自带的 Python 运行主脚本，而不再经过 `.exe` / `.cmd` 包装启动器（未找到自带 Python 时自动回退）。

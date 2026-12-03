@@ -3,6 +3,9 @@
 Each release has a `## vX.Y.Z (YYYY-MM-DD)` section. The release workflow copies the section of the
 tagged version into the GitHub release notes, and OK-Manager shows it as the update notes.
 
+## v0.1.14 (2026-12-03)
+- The Child Session page now shows whether the Remote Desktop hardware GPU policy (`bEnumerateHWBeforeSW`) is enabled, and the one-click repair turns it on. A restart is recommended afterwards.
+
 ## v0.1.13 (2026-12-03)
 - Auto-detect ok-script projects installed via the pyappify installer (supporting both `.exe` setup versions such as `ok-ww.exe` and `.cmd` portable versions, nested pyappify shortcuts, and Windows Uninstall registry entries).
 - Launch pyappify-installed ok-script projects directly with their bundled Python and main script instead of going through the wrapper `.exe`/`.cmd` launcher (with automatic fallback if bundled Python is not present).
