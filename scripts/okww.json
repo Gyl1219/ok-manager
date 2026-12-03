@@ -37,6 +37,9 @@
   ],
   "installDirectory": "installed/okww",
   "executable": "ok-ww.cmd",
+  "alternateExecutables": [
+    "ok-ww.exe"
+  ],
   "arguments": "",
   "workingDirectory": "",
   "outputEncoding": "utf-8",

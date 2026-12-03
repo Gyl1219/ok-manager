@@ -92,6 +92,41 @@ public sealed class ProjectSourceTests : IDisposable
     }
 
     [Fact]
+    public void Okww_SupportsSetupExeLauncher_ForLocalInstallAndIncrementalUpdate()
+    {
+        var catalog = LoadOkww();
+        Assert.Contains("ok-ww.exe", catalog.AlternateExecutables, StringComparer.OrdinalIgnoreCase);
+
+        var setupDir = Path.Combine(_tempRoot, "ok-ww-setup");
+        var appDir = Path.Combine(setupDir, "data", "apps", "ok-ww");
+        Directory.CreateDirectory(Path.Combine(appDir, "working"));
+        File.WriteAllText(Path.Combine(setupDir, "ok-ww.exe"), string.Empty);
+        File.WriteAllText(Path.Combine(appDir, "app.json"), """
+            {
+              "current_version": "v3.9.0",
+              "current_profile": "China",
+              "profiles": [
+                { "name": "China", "git_url": "https://example.invalid/ok-ww.git", "requirements": "requirements.txt", "pip_args": "" }
+              ]
+            }
+            """);
+
+        Assert.Equal(setupDir, ManifestService.FindLocalInstallDirectory(catalog, setupDir));
+
+        var local = ManifestService.CreateEffectiveManifest(catalog, DownloadSourceType.Local, setupDir);
+        var paths = new AppPaths(_tempRoot);
+        Assert.Equal(Path.Combine(setupDir, "ok-ww.exe"), paths.ResolveExecutablePath(local));
+
+        var logs = new LogHubService(paths);
+        using var github = new GitHubReleaseService();
+        using var mirror = new MirrorChyanService(() => null);
+        var resolver = new ReleaseResolverService(github, mirror, new GitCheckoutService(logs), new PyAppifyUpdateService(logs), paths);
+
+        Assert.NotNull(resolver.FindIncrementalApp(local));
+        Assert.Equal("v3.9.0", resolver.TryReadLocalInstalledVersion(local));
+    }
+
+    [Fact]
     public void Manifest_CannotListLocalAsDownloadSource()
     {
         var manifest = new ScriptManifest

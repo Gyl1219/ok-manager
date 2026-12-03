@@ -158,16 +158,39 @@ public sealed class ScriptManifest
     public IReadOnlyList<string> GetExecutableCandidates()
     {
         var candidates = new List<string>(1 + AlternateExecutables.Count);
-        if (!string.IsNullOrWhiteSpace(Executable))
-            candidates.Add(Executable);
-        foreach (var alt in AlternateExecutables)
+        void Add(string? candidate)
         {
-            if (!string.IsNullOrWhiteSpace(alt) &&
-                !candidates.Contains(alt, StringComparer.OrdinalIgnoreCase))
+            if (!string.IsNullOrWhiteSpace(candidate) &&
+                !candidates.Contains(candidate, StringComparer.OrdinalIgnoreCase))
             {
-                candidates.Add(alt);
+                candidates.Add(candidate);
             }
         }
+
+        Add(Executable);
+        foreach (var alt in AlternateExecutables)
+        {
+            Add(alt);
+        }
+
+        // ok-script projects packaged with pyappify ship either a setup installer (<name>.exe)
+        // or a portable archive (<name>.cmd). Accept both launcher extensions automatically.
+        if (IsOkScript && Source?.Type != DownloadSourceType.GitCheckout)
+        {
+            var snapshotCount = candidates.Count;
+            for (var i = 0; i < snapshotCount; i++)
+            {
+                var candidate = candidates[i];
+                if (Path.IsPathRooted(candidate)) continue;
+
+                var ext = Path.GetExtension(candidate);
+                if (string.Equals(ext, ".cmd", StringComparison.OrdinalIgnoreCase))
+                    Add(Path.ChangeExtension(candidate, ".exe"));
+                else if (string.Equals(ext, ".exe", StringComparison.OrdinalIgnoreCase))
+                    Add(Path.ChangeExtension(candidate, ".cmd"));
+            }
+        }
+
         return candidates;
     }
 

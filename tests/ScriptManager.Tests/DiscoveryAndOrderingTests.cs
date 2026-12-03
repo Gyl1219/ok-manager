@@ -189,6 +189,92 @@ public class DiscoveryAndOrderingTests : IDisposable
     }
 
     [Fact]
+    public void InstalledAppDiscovery_matches_pyappify_setup_portable_and_nested_shortcuts()
+    {
+        var okwwSetupDir = CreatePyAppifyDir("ok-ww-setup", "ok-ww.exe", "ok-ww", "https://github.com/ok-oldking/ok-wuthering-waves.git");
+        var okGf2PortableDir = CreatePyAppifyDir("ok-gf2-portable", "ok-gf2.cmd", "ok-gf2", "https://github.com/ok-oldking/ok-gf2.git");
+        var okEfNestedDir = CreatePyAppifyDir("ok-ef-setup", "ok-ef.exe", "ok-ef", "https://github.com/AliceJump/ok-end-field.git");
+        var unrelatedPyAppifyDir = CreatePyAppifyDir("other-pyappify", "other-app.exe", "other-app", "https://github.com/someone/other-app.git");
+
+        var catalog = new[]
+        {
+            OkGitManifest("okww", "ok-ww.cmd", "ok-oldking/ok-wuthering-waves"),
+            OkGitManifest("ok-gf2", "ok-gf2.exe", "ok-oldking/ok-gf2"),
+            OkGitManifest("ok-end-field", "ok-ef.exe", "AliceJump/ok-end-field"),
+            OkGitManifest("ok-ap", "ok-ap.exe", "longer-sausage/ok-ap"),
+        };
+
+        var shortcuts = new[]
+        {
+            // ok-ww setup installer version uses ok-ww.exe instead of ok-ww.cmd
+            new ShortcutInfo(@"C:\Desktop\ok-ww.lnk", Path.Combine(okwwSetupDir, "ok-ww.exe"), okwwSetupDir, null),
+            // ok-gf2 portable archive uses ok-gf2.cmd instead of ok-gf2.exe
+            new ShortcutInfo(@"C:\Desktop\ok-gf2.lnk", @"C:\Windows\System32\cmd.exe", okGf2PortableDir, "/c ok-gf2.cmd"),
+            // Shortcut targeting the embedded pythonw.exe inside data/apps/<name>/python
+            new ShortcutInfo(
+                @"C:\Desktop\ok-ef.lnk",
+                Path.Combine(okEfNestedDir, "data", "apps", "ok-ef", "python", "pythonw.exe"),
+                Path.Combine(okEfNestedDir, "data", "apps", "ok-ef", "working"),
+                "main.py"),
+            // Unrelated pyappify app must be ignored
+            new ShortcutInfo(
+                @"C:\Desktop\other.lnk",
+                Path.Combine(unrelatedPyAppifyDir, "data", "apps", "other-app", "python", "pythonw.exe"),
+                Path.Combine(unrelatedPyAppifyDir, "data", "apps", "other-app", "working"),
+                "main.py"),
+        };
+
+        var detected = InstalledAppDiscoveryService.MatchShortcutsToCatalog(catalog, shortcuts);
+
+        Assert.Equal(3, detected.Count);
+        Assert.Contains(detected, d =>
+            d.ScriptId == "okww" &&
+            d.InstallDirectory == okwwSetupDir &&
+            d.SourceType == DownloadSourceType.Local);
+        Assert.Contains(detected, d =>
+            d.ScriptId == "ok-gf2" &&
+            d.InstallDirectory == okGf2PortableDir &&
+            d.SourceType == DownloadSourceType.Local);
+        Assert.Contains(detected, d =>
+            d.ScriptId == "ok-end-field" &&
+            d.InstallDirectory == okEfNestedDir &&
+            d.SourceType == DownloadSourceType.Local);
+        Assert.DoesNotContain(detected, d => d.ScriptId == "ok-ap");
+    }
+
+    [Fact]
+    public void InstalledAppDiscovery_detects_pyappify_installs_from_uninstall_registry_without_shortcuts()
+    {
+        var okwwSetupDir = CreatePyAppifyDir("ok-ww-nsis", "ok-ww.exe", "ok-ww", "https://github.com/ok-oldking/ok-wuthering-waves.git");
+        var okGf2SetupDir = CreatePyAppifyDir("ok-gf2-nsis", "ok-gf2.exe", "ok-gf2", "https://github.com/ok-oldking/ok-gf2.git");
+
+        var catalog = new[]
+        {
+            OkGitManifest("okww", "ok-ww.cmd", "ok-oldking/ok-wuthering-waves"),
+            OkGitManifest("ok-gf2", "ok-gf2.exe", "ok-oldking/ok-gf2"),
+            OkGitManifest("ok-ap", "ok-ap.exe", "longer-sausage/ok-ap"),
+        };
+
+        var service = new InstalledAppDiscoveryService(
+            resolver: new StubShortcutResolver(new Dictionary<string, ShortcutInfo>()),
+            locationsProvider: () => Array.Empty<ShortcutSearchLocation>(),
+            installedDirectoriesProvider: () => [okwwSetupDir, okGf2SetupDir]);
+
+        var detected = service.DiscoverApps(catalog, shortcuts: Array.Empty<ShortcutInfo>());
+
+        Assert.Equal(2, detected.Count);
+        Assert.Contains(detected, d =>
+            d.ScriptId == "okww" &&
+            d.InstallDirectory == okwwSetupDir &&
+            d.SourceType == DownloadSourceType.Local);
+        Assert.Contains(detected, d =>
+            d.ScriptId == "ok-gf2" &&
+            d.InstallDirectory == okGf2SetupDir &&
+            d.SourceType == DownloadSourceType.Local);
+        Assert.DoesNotContain(detected, d => d.ScriptId == "ok-ap");
+    }
+
+    [Fact]
     public void InstalledAppDiscovery_scans_recursive_and_top_level_locations()
     {
         var desktopDir = Path.Combine(_tempRoot, "Desktop");
@@ -344,6 +430,29 @@ public class DiscoveryAndOrderingTests : IDisposable
         }
 
         return dir;
+    }
+
+    private string CreatePyAppifyDir(string folderName, string launcherExe, string appName, string gitUrl)
+    {
+        var root = Path.Combine(_tempRoot, folderName);
+        var appDir = Path.Combine(root, "data", "apps", appName);
+        var workingDir = Path.Combine(appDir, "working");
+        var pythonDir = Path.Combine(appDir, "python");
+        Directory.CreateDirectory(workingDir);
+        Directory.CreateDirectory(pythonDir);
+        File.WriteAllText(Path.Combine(root, launcherExe), string.Empty);
+        File.WriteAllText(Path.Combine(pythonDir, "pythonw.exe"), string.Empty);
+        File.WriteAllText(Path.Combine(workingDir, "main.py"), "print('ok')\n");
+        File.WriteAllText(Path.Combine(appDir, "app.json"), $$"""
+            {
+              "current_version": "v1.0.0",
+              "current_profile": "China",
+              "profiles": [
+                { "name": "China", "git_url": "{{gitUrl}}", "requirements": "requirements.txt", "pip_args": "" }
+              ]
+            }
+            """);
+        return root;
     }
 
     private string CreateAppDir(string name, params string[] files)

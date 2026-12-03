@@ -57,7 +57,7 @@ public sealed class AppPaths
         if (File.Exists(primary))
             return primary;
 
-        foreach (var alt in manifest.AlternateExecutables)
+        foreach (var alt in manifest.GetExecutableCandidates())
         {
             if (string.IsNullOrWhiteSpace(alt)) continue;
             var candidate = ResolveRelativeOrRooted(installDir, alt);

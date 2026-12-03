@@ -269,7 +269,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 var added = await ScriptsVm.AddDetectedLocalProjectsAsync(detectedApps);
                 foreach (var item in added)
                 {
-                    _logHub.LogInfo(item.Id, $"从系统快捷方式自动检测到已安装项目「{item.Name}」: {item.InstallDirectory}", "系统");
+                    _logHub.LogInfo(item.Id, $"自动检测到已安装项目「{item.Name}」: {item.InstallDirectory}", "系统");
                 }
 
                 if (added.Count > 0)

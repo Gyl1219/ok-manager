@@ -2,6 +2,9 @@ using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
 using System.Runtime.Versioning;
 using System.Text;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using Microsoft.Win32;
 using ScriptManager.Core.Models;
 
 namespace ScriptManager.Core.Services;
@@ -128,20 +131,29 @@ public sealed class WindowsShortcutResolver : IShortcutResolver
 }
 
 /// <summary>
-/// Scans Start Menu, Desktop, and Pinned Taskbar shortcuts to detect catalog apps that are already
-/// installed on the machine.
+/// Scans Start Menu, Desktop, Pinned Taskbar shortcuts, and Windows Uninstall registry entries
+/// to detect catalog apps that are already installed on the machine.
 /// </summary>
-public sealed class InstalledAppDiscoveryService
+public sealed partial class InstalledAppDiscoveryService
 {
+    private const string UninstallSubKeyPath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
+    private const int MaxPyAppifyAncestorDepth = 4;
+
+    [GeneratedRegex(@"([A-Za-z]:[/\\](?:[^/\\:*?""<>|\r\n]+[/\\])*[^/\\:*?""<>|\r\n]+\.(?:exe|cmd|bat|lnk|msi))(?:,\d+)?", RegexOptions.IgnoreCase)]
+    private static partial Regex ExePathRegex();
+
     private readonly IShortcutResolver _resolver;
     private readonly Func<IReadOnlyList<ShortcutSearchLocation>> _locationsProvider;
+    private readonly Func<IReadOnlyList<string>> _installedDirectoriesProvider;
 
     public InstalledAppDiscoveryService(
         IShortcutResolver? resolver = null,
-        Func<IReadOnlyList<ShortcutSearchLocation>>? locationsProvider = null)
+        Func<IReadOnlyList<ShortcutSearchLocation>>? locationsProvider = null,
+        Func<IReadOnlyList<string>>? installedDirectoriesProvider = null)
     {
         _resolver = resolver ?? new WindowsShortcutResolver();
         _locationsProvider = locationsProvider ?? GetDefaultLocations;
+        _installedDirectoriesProvider = installedDirectoriesProvider ?? GetUninstallRegistryDirectories;
     }
 
     public static IReadOnlyList<ShortcutSearchLocation> GetDefaultLocations()
@@ -203,7 +215,10 @@ public sealed class InstalledAppDiscoveryService
         return results;
     }
 
-    /// <summary>Matches resolved shortcuts against catalog manifests and returns detected local installs.</summary>
+    /// <summary>
+    /// Matches resolved shortcuts and Windows Uninstall registry locations against catalog manifests
+    /// and returns detected local installs.
+    /// </summary>
     public IReadOnlyList<DetectedInstalledApp> DiscoverApps(
         IReadOnlyList<ScriptManifest> catalog,
         IReadOnlyList<ShortcutInfo>? shortcuts = null,
@@ -212,9 +227,34 @@ public sealed class InstalledAppDiscoveryService
         if (catalog.Count == 0) return Array.Empty<DetectedInstalledApp>();
 
         var resolvedShortcuts = shortcuts ?? ScanShortcuts(cancellationToken);
-        if (resolvedShortcuts.Count == 0) return Array.Empty<DetectedInstalledApp>();
+        var detected = new List<DetectedInstalledApp>();
+        var matchedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        return MatchShortcutsToCatalog(catalog, resolvedShortcuts);
+        if (resolvedShortcuts.Count > 0)
+        {
+            foreach (var app in MatchShortcutsToCatalog(catalog, resolvedShortcuts))
+            {
+                if (matchedIds.Add(app.ScriptId))
+                    detected.Add(app);
+            }
+        }
+
+        if (matchedIds.Count < catalog.Count)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var remaining = catalog.Where(m => !matchedIds.Contains(m.Id)).ToList();
+            var installedDirs = _installedDirectoriesProvider();
+            if (installedDirs.Count > 0)
+            {
+                foreach (var app in MatchInstallDirectoriesToCatalog(remaining, installedDirs))
+                {
+                    if (matchedIds.Add(app.ScriptId))
+                        detected.Add(app);
+                }
+            }
+        }
+
+        return detected;
     }
 
     public static IReadOnlyList<DetectedInstalledApp> MatchShortcutsToCatalog(
@@ -246,6 +286,14 @@ public sealed class InstalledAppDiscoveryService
 
                 if (manifest.IsOkScript)
                 {
+                    var pyAppifyDir = TryMatchPyAppifyShortcut(manifest, shortcut);
+                    if (pyAppifyDir is not null)
+                    {
+                        matchedIds.Add(manifest.Id);
+                        detected.Add(new DetectedInstalledApp(manifest.Id, pyAppifyDir, shortcut.ShortcutPath, DownloadSourceType.Local));
+                        break;
+                    }
+
                     var gitCheckoutDir = TryMatchGitCheckoutShortcut(manifest, shortcut);
                     if (gitCheckoutDir is not null)
                     {
@@ -258,6 +306,304 @@ public sealed class InstalledAppDiscoveryService
         }
 
         return detected;
+    }
+
+    /// <summary>
+    /// Matches candidate install directories (for example from Windows Uninstall registry entries
+    /// created by pyappify/NSIS installers) against catalog manifests.
+    /// </summary>
+    public static IReadOnlyList<DetectedInstalledApp> MatchInstallDirectoriesToCatalog(
+        IReadOnlyList<ScriptManifest> catalog,
+        IReadOnlyList<string> installDirectories)
+    {
+        if (catalog.Count == 0 || installDirectories.Count == 0)
+            return Array.Empty<DetectedInstalledApp>();
+
+        var validDirs = new List<string>();
+        var seenDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var rawDir in installDirectories)
+        {
+            if (string.IsNullOrWhiteSpace(rawDir)) continue;
+            try
+            {
+                var full = Path.GetFullPath(rawDir.Trim().TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                if (!Directory.Exists(full) || IsTooBroadDirectory(full))
+                    continue;
+                if (seenDirs.Add(full))
+                    validDirs.Add(full);
+            }
+            catch
+            {
+                // Ignore malformed paths.
+            }
+        }
+
+        if (validDirs.Count == 0)
+            return Array.Empty<DetectedInstalledApp>();
+
+        var detected = new List<DetectedInstalledApp>();
+        var matchedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var manifest in catalog)
+        {
+            if (matchedIds.Contains(manifest.Id)) continue;
+
+            var candidates = manifest.GetExecutableCandidates();
+            if (candidates.Count == 0) continue;
+
+            foreach (var dir in validDirs)
+            {
+                if (ContainsAnyExecutable(dir, candidates))
+                {
+                    matchedIds.Add(manifest.Id);
+                    detected.Add(new DetectedInstalledApp(manifest.Id, dir, string.Empty, DownloadSourceType.Local));
+                    break;
+                }
+
+                if (manifest.IsOkScript)
+                {
+                    var pyAppifyRoot = TryFindMatchingPyAppifyInstallRoot(dir, manifest);
+                    if (pyAppifyRoot is not null)
+                    {
+                        matchedIds.Add(manifest.Id);
+                        detected.Add(new DetectedInstalledApp(manifest.Id, pyAppifyRoot, string.Empty, DownloadSourceType.Local));
+                        break;
+                    }
+                }
+            }
+        }
+
+        return detected;
+    }
+
+    private static string? TryMatchPyAppifyShortcut(ScriptManifest manifest, ShortcutInfo shortcut)
+    {
+        foreach (var candidateDir in GetGitCandidateDirectories(shortcut))
+        {
+            var matchedRoot = TryFindMatchingPyAppifyInstallRoot(candidateDir, manifest);
+            if (matchedRoot is not null)
+                return matchedRoot;
+        }
+
+        return null;
+    }
+
+    private static string? TryFindMatchingPyAppifyInstallRoot(string startDir, ScriptManifest manifest)
+    {
+        var candidates = manifest.GetExecutableCandidates();
+        if (candidates.Count == 0)
+            return null;
+
+        var current = startDir;
+        for (var depth = 0; depth <= MaxPyAppifyAncestorDepth && !string.IsNullOrWhiteSpace(current); depth++)
+        {
+            if (IsTooBroadDirectory(current))
+                break;
+
+            var pyApp = PyAppifyUpdateService.FindApp(current);
+            if (pyApp is not null &&
+                DoesPyAppifyAppMatchManifest(pyApp, manifest) &&
+                ContainsAnyExecutable(pyApp.InstallRoot, candidates))
+            {
+                return Path.GetFullPath(pyApp.InstallRoot);
+            }
+
+            current = Path.GetDirectoryName(current);
+        }
+
+        return null;
+    }
+
+    private static bool DoesPyAppifyAppMatchManifest(PyAppifyApp app, ScriptManifest manifest)
+    {
+        var expectedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { manifest.Id };
+        foreach (var candidate in manifest.GetExecutableCandidates())
+        {
+            var baseName = Path.GetFileNameWithoutExtension(candidate.Trim());
+            if (!string.IsNullOrWhiteSpace(baseName))
+                expectedNames.Add(baseName);
+        }
+
+        if (expectedNames.Contains(app.Name))
+            return true;
+
+        var pyAppifyName = ReadPyAppifyName(app.WorkingDir);
+        if (!string.IsNullOrWhiteSpace(pyAppifyName) && expectedNames.Contains(pyAppifyName))
+            return true;
+
+        var (expectedSlugs, expectedRepoNames) = GetManifestRepoIdentifiers(manifest);
+        if (expectedSlugs.Count > 0 || expectedRepoNames.Count > 0)
+        {
+            foreach (var gitUrl in ReadPyAppifyGitUrls(app))
+            {
+                if (!TryExtractRepoSlug(gitUrl, out var fullSlug, out var repoName))
+                    continue;
+
+                if (expectedSlugs.Contains(fullSlug) || expectedRepoNames.Contains(repoName))
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static IReadOnlyList<string> ReadPyAppifyGitUrls(PyAppifyApp app)
+    {
+        var urls = new List<string>();
+        try
+        {
+            var root = JsonNode.Parse(File.ReadAllText(app.AppJsonPath));
+            var profiles = root?["profiles"]?.AsArray();
+            if (profiles is null) return urls;
+
+            foreach (var node in profiles)
+            {
+                var gitUrl = (string?)node?["git_url"];
+                if (!string.IsNullOrWhiteSpace(gitUrl))
+                    urls.Add(gitUrl.Trim());
+            }
+        }
+        catch
+        {
+            // Ignore malformed or unreadable app.json files.
+        }
+
+        return urls;
+    }
+
+    private static bool ContainsAnyExecutable(string folder, IReadOnlyList<string> candidates)
+    {
+        foreach (var candidate in candidates)
+        {
+            try
+            {
+                if (File.Exists(Path.Combine(folder, candidate)))
+                    return true;
+            }
+            catch
+            {
+                // Ignore invalid paths.
+            }
+        }
+        return false;
+    }
+
+    public static IReadOnlyList<string> GetUninstallRegistryDirectories()
+    {
+        if (!OperatingSystem.IsWindows())
+            return Array.Empty<string>();
+
+        return GetUninstallRegistryDirectoriesWindows();
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static IReadOnlyList<string> GetUninstallRegistryDirectoriesWindows()
+    {
+        var dirs = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void TryAdd(string? rawDir)
+        {
+            if (string.IsNullOrWhiteSpace(rawDir)) return;
+            try
+            {
+                var trimmed = rawDir.Trim().Trim('"').TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                if (string.IsNullOrWhiteSpace(trimmed)) return;
+                var full = Path.GetFullPath(trimmed);
+                if (!IsTooBroadDirectory(full) && Directory.Exists(full) && seen.Add(full))
+                    dirs.Add(full);
+            }
+            catch
+            {
+                // Ignore invalid or inaccessible paths.
+            }
+        }
+
+        var scopes = new (RegistryHive Hive, RegistryView View)[]
+        {
+            (RegistryHive.CurrentUser, RegistryView.Registry64),
+            (RegistryHive.CurrentUser, RegistryView.Registry32),
+            (RegistryHive.LocalMachine, RegistryView.Registry64),
+            (RegistryHive.LocalMachine, RegistryView.Registry32),
+        };
+
+        foreach (var (hive, view) in scopes)
+        {
+            try
+            {
+                using var baseKey = RegistryKey.OpenBaseKey(hive, view);
+                using var uninstallKey = baseKey.OpenSubKey(UninstallSubKeyPath);
+                if (uninstallKey is null) continue;
+
+                foreach (var subKeyName in uninstallKey.GetSubKeyNames())
+                {
+                    try
+                    {
+                        using var entry = uninstallKey.OpenSubKey(subKeyName);
+                        if (entry is null) continue;
+
+                        TryAdd(entry.GetValue("InstallLocation") as string);
+
+                        foreach (var valueName in new[] { "DisplayIcon", "UninstallString" })
+                        {
+                            var raw = entry.GetValue(valueName) as string;
+                            if (string.IsNullOrWhiteSpace(raw)) continue;
+
+                            var match = ExePathRegex().Match(raw);
+                            if (!match.Success) continue;
+
+                            TryAdd(Path.GetDirectoryName(match.Groups[1].Value));
+                        }
+                    }
+                    catch
+                    {
+                        // Ignore unreadable subkey.
+                    }
+                }
+            }
+            catch
+            {
+                // Ignore inaccessible hive.
+            }
+        }
+
+        return dirs;
+    }
+
+    private static bool IsTooBroadDirectory(string fullPath)
+    {
+        var trimmed = fullPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var root = Path.GetPathRoot(trimmed)?.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (string.Equals(trimmed, root, StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        var specialFolders = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+            Environment.GetFolderPath(Environment.SpecialFolder.System),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+        };
+
+        foreach (var special in specialFolders)
+        {
+            if (string.IsNullOrWhiteSpace(special)) continue;
+            var specialTrimmed = special.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (string.Equals(trimmed, specialTrimmed, StringComparison.OrdinalIgnoreCase))
+                return true;
+            if (special == specialFolders[0] &&
+                trimmed.StartsWith(specialTrimmed + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static string? TryMatchGitCheckoutShortcut(ScriptManifest manifest, ShortcutInfo shortcut)
