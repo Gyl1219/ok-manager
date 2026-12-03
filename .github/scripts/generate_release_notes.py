@@ -13,7 +13,7 @@ from pathlib import Path
 DOWNLOAD_SECTION = (
     "### 下载 / Downloads\n\n"
     "* `OK-Manager-{tag}-setup.exe`：完整安装包，首次安装请下载此文件 / Full installer for a new install\n"
-    "* `OK-Manager-{tag}-update.zip`：更新包，供 OK-Manager 应用内更新使用 / Update-only package used by the in-app updater"
+    "* `OK-Manager-{tag}-update.7z`：更新包，供 OK-Manager 应用内更新使用 / Update-only package used by the in-app updater"
 )
 
 
