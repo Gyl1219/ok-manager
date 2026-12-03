@@ -49,6 +49,85 @@ public sealed partial class PyAppifyUpdateService
         return null;
     }
 
+    /// <summary>
+    /// Resolves a direct Python launch (<c>data/apps/&lt;name&gt;/python/python.exe -X utf8 -u "&lt;main_script&gt;"</c>)
+    /// for a pyappify-installed ok-script project so it runs without invoking the wrapper <c>.exe</c> or <c>.cmd</c>.
+    /// Returns null when the bundled Python interpreter or main script is not present.
+    /// </summary>
+    public static ResolvedScriptLaunch? TryResolveDirectLaunch(
+        string installRoot,
+        string? launcherPath = null,
+        string? extraArguments = null)
+    {
+        if (string.IsNullOrWhiteSpace(installRoot) || !Directory.Exists(installRoot))
+            return null;
+
+        var app = FindApp(installRoot);
+        if (app is null || !File.Exists(app.PythonExe))
+            return null;
+
+        string? mainScript = null;
+        string? currentVersion = null;
+        string? currentProfile = null;
+
+        try
+        {
+            var root = JsonNode.Parse(File.ReadAllText(app.AppJsonPath));
+            currentVersion = (string?)root?["current_version"];
+            var profiles = root?["profiles"]?.AsArray().OfType<JsonObject>().ToList();
+            if (profiles is { Count: > 0 })
+            {
+                var currentName = (string?)root?["current_profile"];
+                var current = profiles.FirstOrDefault(p => (string?)p["name"] == currentName) ?? profiles[0];
+                currentProfile = (string?)current["name"] ?? currentName;
+                var ownMain = (string?)current["main_script"];
+                mainScript = !string.IsNullOrWhiteSpace(ownMain) ? ownMain : (string?)profiles[0]["main_script"];
+            }
+        }
+        catch
+        {
+            // Fall back to pyappify.yml / default main.py below.
+        }
+
+        if (string.IsNullOrWhiteSpace(mainScript))
+            mainScript = GitCheckoutService.ReadProfile(app.WorkingDir).MainScript;
+
+        var scriptPath = Path.IsPathRooted(mainScript)
+            ? mainScript
+            : Path.Combine(app.WorkingDir, mainScript);
+        if (!File.Exists(scriptPath))
+            return null;
+
+        var baseArgs = $"-X utf8 -u \"{mainScript}\"";
+        var fullArgs = string.IsNullOrWhiteSpace(extraArguments)
+            ? baseArgs
+            : $"{baseArgs} {extraArguments.Trim()}";
+
+        var env = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["PYTHONHOME"] = "",
+            ["PYTHONPATH"] = "",
+            ["PYTHONNOUSERSITE"] = "1",
+            ["VIRTUAL_ENV"] = "",
+            ["PYTHONUTF8"] = "1",
+            ["PYTHONIOENCODING"] = "utf-8"
+        };
+
+        if (!string.IsNullOrWhiteSpace(currentVersion))
+        {
+            env["PYAPPIFY_APP_VERSION"] = currentVersion.Trim();
+            env["PYAPPIFY_APP_STARTING_VERSION"] = currentVersion.Trim();
+        }
+
+        if (!string.IsNullOrWhiteSpace(currentProfile))
+            env["PYAPPIFY_APP_PROFILE"] = currentProfile.Trim();
+
+        if (!string.IsNullOrWhiteSpace(launcherPath))
+            env["PYAPPIFY_EXECUTABLE"] = launcherPath;
+
+        return new ResolvedScriptLaunch(app.PythonExe, fullArgs, app.WorkingDir, env);
+    }
+
     public sealed record ProfileInfo(string Name, string GitUrl, string Requirements, string PipArgs);
 
     public sealed record AppInfo(string? CurrentVersion, ProfileInfo Profile);

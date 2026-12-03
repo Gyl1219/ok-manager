@@ -2,6 +2,12 @@ using ScriptManager.Core.Models;
 
 namespace ScriptManager.Core.Services;
 
+public sealed record ResolvedScriptLaunch(
+    string ExecutablePath,
+    string Arguments,
+    string WorkingDirectory,
+    IReadOnlyDictionary<string, string>? EnvironmentVariables = null);
+
 public sealed class AppPaths
 {
     public string BaseDirectory { get; }
@@ -85,5 +91,32 @@ public sealed class AppPaths
         return Path.IsPathRooted(manifest.WorkingDirectory)
             ? Path.GetFullPath(manifest.WorkingDirectory)
             : Path.GetFullPath(Path.Combine(installDir, manifest.WorkingDirectory));
+    }
+
+    /// <summary>
+    /// Resolves the executable, arguments, working directory, and optional environment overrides to run
+    /// <paramref name="manifest"/>. For pyappify-packaged ok-script projects, launches the bundled
+    /// <c>python.exe</c> and <c>main.py</c> directly instead of going through the wrapper <c>.exe</c>/<c>.cmd</c>.
+    /// </summary>
+    public ResolvedScriptLaunch ResolveLaunch(ScriptManifest manifest, string? argumentsOverride = null)
+    {
+        var effectiveArgs = argumentsOverride ?? manifest.Arguments ?? string.Empty;
+        var launcherPath = ResolveExecutablePath(manifest);
+
+        if (manifest.IsOkScript && manifest.Source.Type != DownloadSourceType.GitCheckout)
+        {
+            var installDir = ResolveInstallDirectory(manifest);
+            var direct = PyAppifyUpdateService.TryResolveDirectLaunch(
+                installDir,
+                File.Exists(launcherPath) ? launcherPath : null,
+                effectiveArgs);
+            if (direct is not null)
+                return direct;
+        }
+
+        return new ResolvedScriptLaunch(
+            launcherPath,
+            effectiveArgs,
+            ResolveWorkingDirectory(manifest));
     }
 }

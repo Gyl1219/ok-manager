@@ -70,7 +70,8 @@ public sealed class ScriptExecutionCoordinator
 
         try
         {
-            var command = $"\"{_paths.ResolveExecutablePath(manifest)}\" {argumentsOverride ?? manifest.Arguments}".TrimEnd();
+            var launch = _paths.ResolveLaunch(manifest, argumentsOverride);
+            var command = $"\"{launch.ExecutablePath}\" {launch.Arguments}".TrimEnd();
             var dir = RunMonitor.NewReportDirectory(_paths, manifest.Id, DateTimeOffset.Now);
             return new RunMonitor(manifest, mode, command, dir, options, _logs);
         }

@@ -31,7 +31,8 @@ public sealed class MainDesktopScriptRunner : IScriptSessionRunner, IDisposable
         CancellationToken cancellationToken = default,
         RunCapture? capture = null)
     {
-        var exePath = _paths.ResolveExecutablePath(manifest);
+        var launch = _paths.ResolveLaunch(manifest, argumentsOverride);
+        var exePath = launch.ExecutablePath;
         if (!File.Exists(exePath))
         {
             var err = $"未找到可执行文件: {exePath}，请先安装脚本。";
@@ -39,8 +40,8 @@ public sealed class MainDesktopScriptRunner : IScriptSessionRunner, IDisposable
             return new ScriptRunResult(manifest.Id, -1, false, err);
         }
 
-        var workingDir = _paths.ResolveWorkingDirectory(manifest);
-        var args = argumentsOverride ?? manifest.Arguments ?? string.Empty;
+        var workingDir = launch.WorkingDirectory;
+        var args = launch.Arguments;
 
         var needsElevation = manifest.RequiresAdmin && !IsProcessElevated();
         var active = new ActiveProcess(CancellationTokenSource.CreateLinkedTokenSource(cancellationToken));
@@ -80,6 +81,12 @@ public sealed class MainDesktopScriptRunner : IScriptSessionRunner, IDisposable
                 {
                     psi.StandardOutputEncoding = encoding;
                     psi.StandardErrorEncoding = encoding;
+                }
+
+                if (launch.EnvironmentVariables is not null)
+                {
+                    foreach (var (key, value) in launch.EnvironmentVariables)
+                        psi.Environment[key] = value;
                 }
             }
 

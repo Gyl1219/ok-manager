@@ -100,7 +100,8 @@ public sealed class ChildSessionPipeHost : IDisposable
         string arguments,
         string workingDirectory,
         CancellationToken cancellationToken = default,
-        RunCapture? capture = null)
+        RunCapture? capture = null,
+        IReadOnlyDictionary<string, string>? environmentVariables = null)
     {
         if (!IsAgentConnected)
         {
@@ -131,6 +132,9 @@ public sealed class ChildSessionPipeHost : IDisposable
                 Executable = executablePath,
                 Arguments = arguments,
                 WorkingDirectory = workingDirectory,
+                EnvironmentVariables = environmentVariables is { Count: > 0 }
+                    ? new Dictionary<string, string>(environmentVariables, StringComparer.OrdinalIgnoreCase)
+                    : null,
                 OutputEncoding = manifest.OutputEncoding,
                 RequiresAdmin = manifest.RequiresAdmin,
                 CaptureDirectory = capture?.FramesDirectory,

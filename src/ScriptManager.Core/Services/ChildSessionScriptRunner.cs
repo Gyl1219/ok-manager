@@ -42,7 +42,8 @@ public sealed class ChildSessionScriptRunner : IScriptSessionRunner
         CancellationToken cancellationToken = default,
         RunCapture? capture = null)
     {
-        var exePath = _paths.ResolveExecutablePath(manifest);
+        var launch = _paths.ResolveLaunch(manifest, argumentsOverride);
+        var exePath = launch.ExecutablePath;
         if (!File.Exists(exePath))
         {
             var err = $"未找到可执行文件: {exePath}，请先安装脚本。";
@@ -64,11 +65,11 @@ public sealed class ChildSessionScriptRunner : IScriptSessionRunner
             }
         }
 
-        var workingDir = _paths.ResolveWorkingDirectory(manifest);
-        var args = argumentsOverride ?? manifest.Arguments ?? string.Empty;
+        var workingDir = launch.WorkingDirectory;
+        var args = launch.Arguments;
         _logs.LogInfo(manifest.Id, $"已派发至子会话代理执行: \"{exePath}\" {args}", "子会话运行器");
 
-        return await _pipeHost.RunScriptAsync(manifest, exePath, args, workingDir, cancellationToken, capture)
+        return await _pipeHost.RunScriptAsync(manifest, exePath, args, workingDir, cancellationToken, capture, launch.EnvironmentVariables)
             .ConfigureAwait(false);
     }
 

@@ -161,6 +161,12 @@ internal static class Program
                 psi.StandardErrorEncoding = encoding;
             }
 
+            if (request.EnvironmentVariables is not null)
+            {
+                foreach (var (key, value) in request.EnvironmentVariables)
+                    psi.Environment[key] = value;
+            }
+
             var process = new Process { StartInfo = psi, EnableRaisingEvents = true };
             managed.Process = process;
 

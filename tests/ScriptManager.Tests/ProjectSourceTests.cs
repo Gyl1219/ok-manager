@@ -127,6 +127,70 @@ public sealed class ProjectSourceTests : IDisposable
     }
 
     [Fact]
+    public void ResolveLaunch_OkScriptPyAppify_RunsBundledPythonDirectly()
+    {
+        var catalog = LoadOkww();
+        var setupDir = Path.Combine(_tempRoot, "ok-ww-pyappify");
+        var appDir = Path.Combine(setupDir, "data", "apps", "ok-ww");
+        var workingDir = Path.Combine(appDir, "working");
+        var pythonDir = Path.Combine(appDir, "python");
+        Directory.CreateDirectory(workingDir);
+        Directory.CreateDirectory(pythonDir);
+        var exeLauncher = Path.Combine(setupDir, "ok-ww.exe");
+        var pythonExe = Path.Combine(pythonDir, "python.exe");
+        File.WriteAllText(exeLauncher, string.Empty);
+        File.WriteAllText(pythonExe, string.Empty);
+        File.WriteAllText(Path.Combine(workingDir, "entry.py"), "print('ok')\n");
+        File.WriteAllText(Path.Combine(appDir, "app.json"), """
+            {
+              "current_version": "v3.9.1",
+              "current_profile": "Global",
+              "profiles": [
+                { "name": "China", "git_url": "https://example.invalid/ok-ww.git", "main_script": "entry.py" },
+                { "name": "Global", "git_url": "https://github.com/ok-oldking/ok-wuthering-waves.git" }
+              ]
+            }
+            """);
+
+        var local = ManifestService.CreateEffectiveManifest(catalog, DownloadSourceType.Local, setupDir);
+        var paths = new AppPaths(_tempRoot);
+
+        var guiLaunch = paths.ResolveLaunch(local);
+        Assert.Equal(pythonExe, guiLaunch.ExecutablePath);
+        Assert.Equal("-X utf8 -u \"entry.py\"", guiLaunch.Arguments);
+        Assert.Equal(workingDir, guiLaunch.WorkingDirectory);
+        Assert.NotNull(guiLaunch.EnvironmentVariables);
+        Assert.Equal("1", guiLaunch.EnvironmentVariables!["PYTHONNOUSERSITE"]);
+        Assert.Equal("v3.9.1", guiLaunch.EnvironmentVariables["PYAPPIFY_APP_VERSION"]);
+        Assert.Equal("Global", guiLaunch.EnvironmentVariables["PYAPPIFY_APP_PROFILE"]);
+        Assert.Equal(exeLauncher, guiLaunch.EnvironmentVariables["PYAPPIFY_EXECUTABLE"]);
+
+        var taskLaunch = paths.ResolveLaunch(local, "-t 1 -e --headless");
+        Assert.Equal(pythonExe, taskLaunch.ExecutablePath);
+        Assert.Equal("-X utf8 -u \"entry.py\" -t 1 -e --headless", taskLaunch.Arguments);
+        Assert.Equal(workingDir, taskLaunch.WorkingDirectory);
+    }
+
+    [Fact]
+    public void ResolveLaunch_OkScriptWithoutBundledPython_FallsBackToExeOrCmd()
+    {
+        var catalog = LoadOkww();
+        var setupDir = Path.Combine(_tempRoot, "ok-ww-exe-only");
+        Directory.CreateDirectory(setupDir);
+        var exeLauncher = Path.Combine(setupDir, "ok-ww.exe");
+        File.WriteAllText(exeLauncher, string.Empty);
+
+        var local = ManifestService.CreateEffectiveManifest(catalog, DownloadSourceType.Local, setupDir);
+        var paths = new AppPaths(_tempRoot);
+
+        var launch = paths.ResolveLaunch(local, "-t 2 -e --headless");
+        Assert.Equal(exeLauncher, launch.ExecutablePath);
+        Assert.Equal("-t 2 -e --headless", launch.Arguments);
+        Assert.Equal(setupDir, launch.WorkingDirectory);
+        Assert.Null(launch.EnvironmentVariables);
+    }
+
+    [Fact]
     public void Manifest_CannotListLocalAsDownloadSource()
     {
         var manifest = new ScriptManifest
