@@ -151,4 +151,56 @@ public sealed class ChildSessionSupportTests
     {
         Assert.Equal(expected, ChildSessionEnvironmentService.EvaluateRdpHardwareGpuPolicyValue(rawValue));
     }
+
+    [Fact]
+    public void FormatRdpUser_PrefersMicrosoftAccountInternetIdentity()
+    {
+        var (domain, user) = RdpChildSessionHost.FormatRdpUser(
+            isInternetIdentity: true,
+            internetProvider: "MicrosoftAccount",
+            internetPrincipal: "alice@outlook.com",
+            upn: null,
+            userDomain: "MYPC",
+            userName: "alice");
+
+        Assert.Equal("MicrosoftAccount", domain);
+        Assert.Equal("alice@outlook.com", user);
+    }
+
+    [Fact]
+    public void FormatRdpUser_UsesUpnForAzureAdAccounts()
+    {
+        var (domain, user) = RdpChildSessionHost.FormatRdpUser(
+            isInternetIdentity: false,
+            internetProvider: null,
+            internetPrincipal: null,
+            upn: "alice@contoso.com",
+            userDomain: "AzureAD",
+            userName: "AliceSmith");
+
+        Assert.Equal("AzureAD", domain);
+        Assert.Equal("alice@contoso.com", user);
+    }
+
+    [Fact]
+    public void FormatRdpUser_UsesDomainAndUserNameForLocalAndAdAccounts()
+    {
+        var (domain, user) = RdpChildSessionHost.FormatRdpUser(
+            isInternetIdentity: false,
+            internetProvider: null,
+            internetPrincipal: null,
+            upn: null,
+            userDomain: "MYPC",
+            userName: "bob");
+
+        Assert.Equal("MYPC", domain);
+        Assert.Equal("bob", user);
+    }
+
+    [Fact]
+    public void ResolveCurrentRdpUser_ReturnsNonEmptyUserName()
+    {
+        var (_, userName) = RdpChildSessionHost.ResolveCurrentRdpUser();
+        Assert.False(string.IsNullOrWhiteSpace(userName));
+    }
 }

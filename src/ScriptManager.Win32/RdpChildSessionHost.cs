@@ -203,6 +203,126 @@ public sealed class RdpChildSessionHost : IDisposable
         return FallbackRdpClsid;
     }
 
+    /// <summary>
+    /// Resolves the RDP-compatible (Domain, UserName) for the current interactive Windows user.
+    /// Handles Microsoft Accounts (MicrosoftAccount\email), Entra ID (AzureAD\upn), AD domain, and local accounts.
+    /// </summary>
+    public static (string? Domain, string UserName) ResolveCurrentRdpUser()
+    {
+        var rawUserName = Environment.UserName;
+        var rawDomain = Environment.UserDomainName;
+
+        var (isInternetIdentity, provider, principal) = TryGetInternetUserInfo(rawUserName);
+        var upn = isInternetIdentity ? null : TryGetUserPrincipalName();
+
+        return FormatRdpUser(isInternetIdentity, provider, principal, upn, rawDomain, rawUserName);
+    }
+
+    public static (string? Domain, string UserName) FormatRdpUser(
+        bool isInternetIdentity,
+        string? internetProvider,
+        string? internetPrincipal,
+        string? upn,
+        string? userDomain,
+        string userName)
+    {
+        if (isInternetIdentity && !string.IsNullOrWhiteSpace(internetPrincipal))
+        {
+            var provider = string.IsNullOrWhiteSpace(internetProvider) ? null : internetProvider.Trim();
+            return (provider, internetPrincipal.Trim());
+        }
+
+        if (!string.IsNullOrWhiteSpace(upn) &&
+            string.Equals(userDomain?.Trim(), "AzureAD", StringComparison.OrdinalIgnoreCase))
+        {
+            return ("AzureAD", upn.Trim());
+        }
+
+        var domain = string.IsNullOrWhiteSpace(userDomain) ? null : userDomain.Trim();
+        var cleanUser = userName?.Trim() ?? string.Empty;
+        if (string.IsNullOrEmpty(domain) && !string.IsNullOrWhiteSpace(upn))
+        {
+            return (null, upn.Trim());
+        }
+
+        return (domain, cleanUser);
+    }
+
+    private static (bool IsInternetIdentity, string? Provider, string? Principal) TryGetInternetUserInfo(string userName)
+    {
+        if (string.IsNullOrWhiteSpace(userName))
+            return (false, null, null);
+
+        var buf = IntPtr.Zero;
+        try
+        {
+            const uint NERR_Success = 0;
+            if (NetUserGetInfo(null, userName, 24, out buf) != NERR_Success || buf == IntPtr.Zero)
+                return (false, null, null);
+
+            var info = Marshal.PtrToStructure<USER_INFO_24>(buf);
+            return (info.InternetIdentity, info.InternetProviderName, info.InternetPrincipalName);
+        }
+        catch
+        {
+            return (false, null, null);
+        }
+        finally
+        {
+            if (buf != IntPtr.Zero)
+                _ = NetApiBufferFree(buf);
+        }
+    }
+
+    private static string? TryGetUserPrincipalName()
+    {
+        try
+        {
+            const int NameUserPrincipal = 8;
+            uint size = 256;
+            var sb = new System.Text.StringBuilder((int)size);
+            if (GetUserNameExW(NameUserPrincipal, sb, ref size) != 0 && sb.Length > 0)
+            {
+                return sb.ToString();
+            }
+
+            if (size > sb.Capacity && size <= 4096)
+            {
+                sb = new System.Text.StringBuilder((int)size);
+                if (GetUserNameExW(NameUserPrincipal, sb, ref size) != 0 && sb.Length > 0)
+                {
+                    return sb.ToString();
+                }
+            }
+        }
+        catch
+        {
+            // Ignore when UPN is unavailable (e.g., local or Microsoft accounts).
+        }
+
+        return null;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct USER_INFO_24
+    {
+        [MarshalAs(UnmanagedType.Bool)]
+        public bool InternetIdentity;
+        public uint Flags;
+        public string? InternetProviderName;
+        public string? InternetPrincipalName;
+        public IntPtr UserSid;
+    }
+
+    [DllImport("netapi32.dll", CharSet = CharSet.Unicode)]
+    private static extern uint NetUserGetInfo(string? servername, string username, uint level, out IntPtr bufptr);
+
+    [DllImport("netapi32.dll")]
+    private static extern uint NetApiBufferFree(IntPtr buffer);
+
+    [DllImport("secur32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern byte GetUserNameExW(int nameFormat, System.Text.StringBuilder lpNameBuffer, ref uint nSize);
+
     public void Dispose()
     {
         if (_disposed) return;
@@ -410,7 +530,10 @@ public sealed class RdpChildSessionHost : IDisposable
             rdp.DesktopHeight = height;
             rdp.ColorDepth = 32;
 
-            TryApplySavedLoopbackCredentials(rdp);
+            if (!TryApplySavedLoopbackCredentials(rdp))
+            {
+                TryApplyCurrentUserName(rdp);
+            }
 
             try
             {
@@ -441,7 +564,7 @@ public sealed class RdpChildSessionHost : IDisposable
         /// Reads saved local RDP credentials from Windows Credential Manager (if present) so
         /// accounts signed in with Windows Hello / PIN can connect to the Child Session unattended.
         /// </summary>
-        private void TryApplySavedLoopbackCredentials(dynamic rdp)
+        private bool TryApplySavedLoopbackCredentials(dynamic rdp)
         {
             string[] targets = ["TERMSRV/localhost", "ok-script/child-session/localhost"];
             foreach (var target in targets)
@@ -468,12 +591,42 @@ public sealed class RdpChildSessionHost : IDisposable
                     dynamic adv2 = rdp.AdvancedSettings2;
                     adv2.ClearTextPassword = password;
                     DiagnosticLog?.Invoke($"已从 Windows 凭据管理器加载本地子会话凭据（{target}）。");
-                    return;
+                    return true;
                 }
                 catch (Exception ex)
                 {
                     DiagnosticLog?.Invoke($"应用已保存凭据失败（忽略）: {ex.Message}");
                 }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Pre-fills the RDP username/domain with the current Windows user (including Microsoft Account
+        /// email via NetUserGetInfo level 24 or Entra ID UPN) so that if Windows shows a credential
+        /// prompt, the username box is already populated correctly.
+        /// </summary>
+        private void TryApplyCurrentUserName(dynamic rdp)
+        {
+            try
+            {
+                var (domain, userName) = ResolveCurrentRdpUser();
+                if (string.IsNullOrWhiteSpace(userName))
+                    return;
+
+                if (!string.IsNullOrWhiteSpace(domain))
+                {
+                    rdp.Domain = domain;
+                }
+
+                rdp.UserName = userName;
+                var scope = string.IsNullOrWhiteSpace(domain) ? "当前账户" : domain;
+                DiagnosticLog?.Invoke($"已预填当前子会话用户名（{scope}）。");
+            }
+            catch (Exception ex)
+            {
+                DiagnosticLog?.Invoke($"预填当前用户名失败（忽略）: {ex.Message}");
             }
         }
 
