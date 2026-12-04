@@ -2,6 +2,9 @@
 
 每个版本对应一个 `## vX.Y.Z (YYYY-MM-DD)` 小节。发布流程会把对应版本的小节写入 GitHub Release 说明，OK-Manager 内也会将其作为更新说明显示。
 
+## v0.1.15 (2026-12-04)
+- 未保存本地子会话凭据时，连接子会话会自动预填当前 Windows 账户用户名（支持 Microsoft 账户 `MicrosoftAccount\<邮箱>`、Entra ID `AzureAD\<UPN>` 以及本地/域账户），Windows 安全中心弹窗只需输入密码即可。
+
 ## v0.1.14 (2026-12-03)
 - 子会话页面新增「远程桌面硬件 GPU」策略（`bEnumerateHWBeforeSW`）状态显示，「一键修复」会自动启用该策略，建议启用后重启系统。
 

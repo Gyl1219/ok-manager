@@ -3,6 +3,9 @@
 Each release has a `## vX.Y.Z (YYYY-MM-DD)` section. The release workflow copies the section of the
 tagged version into the GitHub release notes, and OK-Manager shows it as the update notes.
 
+## v0.1.15 (2026-12-04)
+- Pre-fill the current Windows user name (including Microsoft Account `MicrosoftAccount\<email>`, Entra ID `AzureAD\<UPN>`, and local/domain accounts) when connecting to a Child Session without saved credentials, so the Windows Security dialog only asks for the password.
+
 ## v0.1.14 (2026-12-03)
 - The Child Session page now shows whether the Remote Desktop hardware GPU policy (`bEnumerateHWBeforeSW`) is enabled, and the one-click repair turns it on. A restart is recommended afterwards.
 
