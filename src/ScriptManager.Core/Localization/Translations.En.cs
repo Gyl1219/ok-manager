@@ -283,6 +283,12 @@ internal static partial class Translations
         ["Child_UnsupportedAlertTitle"] = "System Upgrade Required",
         ["Child_UnsupportedAlertMessage"] = "Your current system ({0}) does not support Windows Child Sessions. Please upgrade to 64-bit Windows 10/11 Pro, Enterprise, or Education to use Child Session.",
         ["Child_DiagSystemUnsupported"] = "Current system ({0}) does not support Windows Child Sessions. Upgrade to 64-bit Windows Pro, Enterprise, or Education.",
+        ["Child_CredCaptionMicrosoft"] = "OK-Manager — Microsoft Account Sign-In",
+        ["Child_CredMessageMicrosoft"] = "Enter your Microsoft account password (not Windows Hello PIN) to sign in to the local Child Session. If it does not work, turn off \"Only allow Windows Hello sign-in for Microsoft accounts\" in Windows Settings -> Accounts -> Sign-in options, then sign out and sign back in once with your Microsoft account password.",
+        ["Child_CredCaptionAzureAd"] = "OK-Manager — Work or School Account Sign-In",
+        ["Child_CredMessageAzureAd"] = "Enter your work or school account password (not Windows Hello PIN) to sign in to the local Child Session.",
+        ["Child_CredCaptionLocal"] = "OK-Manager — Local Account Sign-In",
+        ["Child_CredMessageLocal"] = "Enter your local Windows account password (not Windows Hello PIN) to sign in to the local Child Session.",
 
         // Emulator
         ["Emulator_Title"] = "Emulator Manager",

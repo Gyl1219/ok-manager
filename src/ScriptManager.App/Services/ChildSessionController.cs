@@ -140,6 +140,10 @@ public sealed class ChildSessionController : IChildSessionController, IDisposabl
             var (width, height, matchPrimary) = _resolutionProvider();
             uint? childSessionId = null;
 
+            // Obtain loopback credentials first (from Windows Credential Manager or native
+            // locked-username prompt with no timeout) before suppressing startup apps.
+            var credential = await _rdpHost.EnsureLoopbackCredentialAsync(cancellationToken).ConfigureAwait(false);
+
             // Suppress startup apps (Run keys and Startup folders) while the child session's explorer.exe
             // initializes. The guard restores the settings itself after HoldDuration or on disconnect/exit.
             _startupGuard?.Dispose();
@@ -147,10 +151,10 @@ public sealed class ChildSessionController : IChildSessionController, IDisposabl
             if (_startupGuard.FailedTasks.Count > 0)
                 _logs.LogWarning("child-session", $"未能临时禁用计划任务: {string.Join(", ", _startupGuard.FailedTasks)}", "子会话");
 
-            await _rdpHost.ConnectAsync(width, height, matchPrimary, showPreview, cancellationToken).ConfigureAwait(false);
+            await _rdpHost.ConnectAsync(width, height, matchPrimary, showPreview, cancellationToken, credential).ConfigureAwait(false);
 
-            var deadline = DateTimeOffset.UtcNow.AddSeconds(20);
-            while (DateTimeOffset.UtcNow < deadline)
+            // Wait until the child session is ready (no timeout while waiting on user authentication/login).
+            while (true)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 childSessionId = ChildSessionEnvironmentService.TryGetChildSessionId();
@@ -158,12 +162,13 @@ public sealed class ChildSessionController : IChildSessionController, IDisposabl
                 {
                     break;
                 }
-                await Task.Delay(400, cancellationToken).ConfigureAwait(false);
-            }
 
-            if (!childSessionId.HasValue)
-            {
-                throw new TimeoutException("RDP 连接后等待 Windows 子会话 ID 超时。");
+                if (_rdpHost.State is ChildSessionConnectionState.Disconnected or ChildSessionConnectionState.Error)
+                {
+                    throw new InvalidOperationException("RDP 子会话连接已中断或认证失败，请重试。");
+                }
+
+                await Task.Delay(400, cancellationToken).ConfigureAwait(false);
             }
 
             _logs.LogInfo("child-session", $"子会话 #{childSessionId.Value} 已就绪，正在启动子会话代理...", "子会话");

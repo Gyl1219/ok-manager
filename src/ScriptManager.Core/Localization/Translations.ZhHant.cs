@@ -283,6 +283,12 @@ internal static partial class Translations
         ["Child_UnsupportedAlertTitle"] = "目前系統不支援子工作階段",
         ["Child_UnsupportedAlertMessage"] = "您目前的系統版本（{0}）不支援 Windows 子工作階段功能。請升級系統至 64 位元 Windows 10/11 專業版、企業版或教育版後再使用。",
         ["Child_DiagSystemUnsupported"] = "目前系統版本（{0}）不支援 Windows 子工作階段功能，請升級至 64 位元 Windows 專業版、企業版或教育版。",
+        ["Child_CredCaptionMicrosoft"] = "OK-Manager — Microsoft 帳戶登入",
+        ["Child_CredMessageMicrosoft"] = "請輸入您的 Microsoft 帳戶密碼（非 Windows Hello PIN 碼）以登入本機子工作階段。如果無法登入，請在「Windows 設定 → 帳戶 → 登入選項」中關閉「僅允許對此裝置上的 Microsoft 帳戶使用 Windows Hello 登入」，然後登出並使用 Microsoft 帳戶密碼重新登入一次。",
+        ["Child_CredCaptionAzureAd"] = "OK-Manager — 公司或學校帳戶登入",
+        ["Child_CredMessageAzureAd"] = "請輸入您的公司或學校帳戶密碼（非 Windows Hello PIN 碼）以登入本機子工作階段。",
+        ["Child_CredCaptionLocal"] = "OK-Manager — 本機帳戶登入",
+        ["Child_CredMessageLocal"] = "請輸入您的本機 Windows 帳戶密碼（非 Windows Hello PIN 碼）以登入本機子工作階段。",
 
         // Emulator
         ["Emulator_Title"] = "模擬器管理",

@@ -283,6 +283,12 @@ internal static partial class Translations
         ["Child_UnsupportedAlertTitle"] = "当前系统不支持子会话",
         ["Child_UnsupportedAlertMessage"] = "您当前的系统版本（{0}）不支持 Windows 子会话功能。请升级系统至 64 位 Windows 10/11 专业版、企业版或教育版后再使用。",
         ["Child_DiagSystemUnsupported"] = "当前系统版本（{0}）不支持 Windows 子会话功能，请升级至 64 位 Windows 专业版、企业版或教育版。",
+        ["Child_CredCaptionMicrosoft"] = "OK-Manager — Microsoft 账户登录",
+        ["Child_CredMessageMicrosoft"] = "请输入您的 Microsoft 账户密码（非 Windows Hello PIN 码）以登录本地子会话。如果无法登录，请在「Windows 设置 → 账户 → 登录选项」中关闭「仅允许对此设备上的 Microsoft 账户使用 Windows Hello 登录」，然后注销并使用 Microsoft 账户密码重新登录一次。",
+        ["Child_CredCaptionAzureAd"] = "OK-Manager — 工作或学校账户登录",
+        ["Child_CredMessageAzureAd"] = "请输入您的工作或学校账户密码（非 Windows Hello PIN 码）以登录本地子会话。",
+        ["Child_CredCaptionLocal"] = "OK-Manager — 本地账户登录",
+        ["Child_CredMessageLocal"] = "请输入您的本地 Windows 账户密码（非 Windows Hello PIN 码）以登录本地子会话。",
 
         // Emulator
         ["Emulator_Title"] = "模拟器管理",

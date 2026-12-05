@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Windows.Forms;
 using Microsoft.Win32;
+using ScriptManager.Core.Localization;
 using ScriptManager.Core.Models;
 
 namespace ScriptManager.Win32;
@@ -31,7 +32,55 @@ public sealed class RdpChildSessionHost : IDisposable
     public event Action<ChildSessionConnectionState, string>? StateChanged;
     public event Action<bool>? PreviewVisibilityChanged;
 
-    public Task ConnectAsync(int width, int height, bool matchPrimary, bool showPreview = false, CancellationToken cancellationToken = default)
+    public sealed record RdpLoopbackCredential(
+        string UserName,
+        string Password,
+        bool SaveOnSuccess,
+        string? LoadedFromTarget);
+
+    public Task<RdpLoopbackCredential?> EnsureLoopbackCredentialAsync(CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        if (State == ChildSessionConnectionState.Connected && ChildSessionEnvironmentService.TryGetChildSessionId().HasValue)
+        {
+            return Task.FromResult<RdpLoopbackCredential?>(null);
+        }
+
+        if (TryReadSavedLoopbackCredential(out var savedUser, out var savedPass, out var target))
+        {
+            return Task.FromResult<RdpLoopbackCredential?>(
+                new RdpLoopbackCredential(savedUser, savedPass, SaveOnSuccess: false, LoadedFromTarget: target));
+        }
+
+        var (domain, userName) = ResolveCurrentRdpUser();
+        var fullUserName = string.IsNullOrWhiteSpace(domain) ? userName : $"{domain}\\{userName}";
+        var (caption, message) = BuildCredentialPromptText(domain);
+
+        return Task.Run<RdpLoopbackCredential?>(() =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var prompted = PromptForLockedUserCredential(fullUserName, caption, message);
+            if (prompted is null)
+            {
+                throw new OperationCanceledException("已取消 Windows 子会话登录。", cancellationToken);
+            }
+
+            return new RdpLoopbackCredential(
+                prompted.Value.UserName,
+                prompted.Value.Password,
+                SaveOnSuccess: prompted.Value.Save,
+                LoadedFromTarget: null);
+        }, cancellationToken);
+    }
+
+    public Task ConnectAsync(
+        int width,
+        int height,
+        bool matchPrimary,
+        bool showPreview = false,
+        CancellationToken cancellationToken = default,
+        RdpLoopbackCredential? credential = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
@@ -54,9 +103,13 @@ public sealed class RdpChildSessionHost : IDisposable
                     targetHeight = bounds.Height;
                 }
 
-                _form.ConnectChildSession(targetWidth, targetHeight, showPreview);
+                var reused = _form.ConnectChildSession(targetWidth, targetHeight, showPreview, credential);
                 IsPreviewVisible = showPreview;
                 PreviewVisibilityChanged?.Invoke(showPreview);
+                if (reused)
+                {
+                    UpdateState(ChildSessionConnectionState.Connected, "复用已连接的本地回环 RDP 子会话。");
+                }
                 tcs.TrySetResult();
             }
             catch (Exception ex)
@@ -323,6 +376,318 @@ public sealed class RdpChildSessionHost : IDisposable
     [DllImport("secur32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern byte GetUserNameExW(int nameFormat, System.Text.StringBuilder lpNameBuffer, ref uint nSize);
 
+    private const string ManagedLoopbackCredentialTarget = "ok-script/child-session/localhost";
+    private static readonly string[] SavedLoopbackCredentialTargets = ["TERMSRV/localhost", ManagedLoopbackCredentialTarget];
+
+    private static bool TryReadSavedLoopbackCredential(out string userName, out string password, out string matchedTarget)
+    {
+        foreach (var target in SavedLoopbackCredentialTargets)
+        {
+            if (TryReadGenericCredential(target, out userName, out password))
+            {
+                matchedTarget = target;
+                return true;
+            }
+        }
+
+        userName = string.Empty;
+        password = string.Empty;
+        matchedTarget = string.Empty;
+        return false;
+    }
+
+    public static (string Caption, string Message) BuildCredentialPromptText(string? domain)
+    {
+        if (string.Equals(domain?.Trim(), "MicrosoftAccount", StringComparison.OrdinalIgnoreCase))
+        {
+            return (Loc.Get("Child_CredCaptionMicrosoft"), Loc.Get("Child_CredMessageMicrosoft"));
+        }
+
+        if (string.Equals(domain?.Trim(), "AzureAD", StringComparison.OrdinalIgnoreCase))
+        {
+            return (Loc.Get("Child_CredCaptionAzureAd"), Loc.Get("Child_CredMessageAzureAd"));
+        }
+
+        return (Loc.Get("Child_CredCaptionLocal"), Loc.Get("Child_CredMessageLocal"));
+    }
+
+    private static (string UserName, string Password, bool Save)? PromptForLockedUserCredential(
+        string lockedUserName,
+        string caption,
+        string message)
+    {
+        const uint CREDUIWIN_GENERIC = 0x00000001;
+        const uint CREDUIWIN_CHECKBOX = 0x00000002;
+        const uint CREDUIWIN_IN_CRED_ONLY = 0x00000020;
+        const uint ERROR_SUCCESS = 0;
+        const uint ERROR_CANCELLED = 1223;
+
+        IntPtr inAuthBuffer = IntPtr.Zero;
+        uint inAuthBufferSize = 0;
+        IntPtr outAuthBuffer = IntPtr.Zero;
+        uint outAuthBufferSize = 0;
+
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(lockedUserName))
+            {
+                CredPackAuthenticationBufferW(0, lockedUserName, string.Empty, IntPtr.Zero, ref inAuthBufferSize);
+                if (inAuthBufferSize > 0)
+                {
+                    inAuthBuffer = Marshal.AllocHGlobal((int)inAuthBufferSize);
+                    if (!CredPackAuthenticationBufferW(0, lockedUserName, string.Empty, inAuthBuffer, ref inAuthBufferSize))
+                    {
+                        Marshal.FreeHGlobal(inAuthBuffer);
+                        inAuthBuffer = IntPtr.Zero;
+                        inAuthBufferSize = 0;
+                    }
+                }
+            }
+
+            var uiInfo = new CREDUI_INFO
+            {
+                cbSize = Marshal.SizeOf<CREDUI_INFO>(),
+                hwndParent = IntPtr.Zero,
+                pszCaptionText = caption,
+                pszMessageText = message,
+                hbmBanner = IntPtr.Zero
+            };
+
+            uint authPackage = 0;
+            bool save = true;
+            uint flags = CREDUIWIN_GENERIC | CREDUIWIN_CHECKBOX;
+            if (inAuthBuffer != IntPtr.Zero && inAuthBufferSize > 0)
+            {
+                flags |= CREDUIWIN_IN_CRED_ONLY;
+            }
+
+            uint result = CredUIPromptForWindowsCredentialsW(
+                ref uiInfo,
+                0,
+                ref authPackage,
+                inAuthBuffer,
+                inAuthBufferSize,
+                out outAuthBuffer,
+                out outAuthBufferSize,
+                ref save,
+                flags);
+
+            if (result == ERROR_CANCELLED)
+            {
+                return null;
+            }
+
+            if (result != ERROR_SUCCESS || outAuthBuffer == IntPtr.Zero || outAuthBufferSize == 0)
+            {
+                throw new InvalidOperationException($"Windows 凭据对话框失败 (错误码 {result})。");
+            }
+
+            uint userLen = 512;
+            uint domainLen = 256;
+            uint passLen = 512;
+            var userSb = new System.Text.StringBuilder((int)userLen);
+            var domainSb = new System.Text.StringBuilder((int)domainLen);
+            var passSb = new System.Text.StringBuilder((int)passLen);
+
+            if (!CredUnPackAuthenticationBufferW(
+                0,
+                outAuthBuffer,
+                outAuthBufferSize,
+                userSb,
+                ref userLen,
+                domainSb,
+                ref domainLen,
+                passSb,
+                ref passLen))
+            {
+                throw new InvalidOperationException($"解析 Windows 凭据失败 (错误码 {Marshal.GetLastWin32Error()})。");
+            }
+
+            var finalUser = !string.IsNullOrWhiteSpace(lockedUserName)
+                ? lockedUserName
+                : (domainSb.Length > 0 ? $"{domainSb}\\{userSb}" : userSb.ToString());
+
+            return (finalUser, passSb.ToString(), save);
+        }
+        finally
+        {
+            if (inAuthBuffer != IntPtr.Zero)
+            {
+                Marshal.FreeHGlobal(inAuthBuffer);
+            }
+
+            if (outAuthBuffer != IntPtr.Zero)
+            {
+                if (outAuthBufferSize > 0)
+                {
+                    var zeros = new byte[outAuthBufferSize];
+                    Marshal.Copy(zeros, 0, outAuthBuffer, zeros.Length);
+                }
+                CoTaskMemFree(outAuthBuffer);
+            }
+        }
+    }
+
+    private static bool TryWriteGenericCredential(string target, string userName, string password)
+    {
+        if (string.IsNullOrWhiteSpace(target) || string.IsNullOrWhiteSpace(userName) || string.IsNullOrEmpty(password))
+            return false;
+
+        const uint CRED_TYPE_GENERIC = 1;
+        const uint CRED_PERSIST_LOCAL_MACHINE = 2;
+
+        var passwordBytes = System.Text.Encoding.Unicode.GetBytes(password);
+        var blobPtr = Marshal.AllocHGlobal(passwordBytes.Length);
+        try
+        {
+            Marshal.Copy(passwordBytes, 0, blobPtr, passwordBytes.Length);
+            var cred = new CREDENTIAL
+            {
+                Flags = 0,
+                Type = CRED_TYPE_GENERIC,
+                TargetName = target,
+                Comment = "OK-Manager Child Session loopback credential",
+                CredentialBlobSize = (uint)passwordBytes.Length,
+                CredentialBlob = blobPtr,
+                Persist = CRED_PERSIST_LOCAL_MACHINE,
+                AttributeCount = 0,
+                Attributes = IntPtr.Zero,
+                TargetAlias = null,
+                UserName = userName
+            };
+
+            return CredWriteW(ref cred, 0);
+        }
+        finally
+        {
+            var zeros = new byte[passwordBytes.Length];
+            Marshal.Copy(zeros, 0, blobPtr, zeros.Length);
+            Marshal.FreeHGlobal(blobPtr);
+        }
+    }
+
+    private static bool TryDeleteGenericCredential(string target)
+    {
+        const uint CRED_TYPE_GENERIC = 1;
+        return CredDeleteW(target, CRED_TYPE_GENERIC, 0);
+    }
+
+    private static bool TryReadGenericCredential(string target, out string userName, out string password)
+    {
+        userName = string.Empty;
+        password = string.Empty;
+
+        const uint CRED_TYPE_GENERIC = 1;
+        const uint CRED_TYPE_DOMAIN_PASSWORD = 2;
+
+        foreach (var credType in new[] { CRED_TYPE_GENERIC, CRED_TYPE_DOMAIN_PASSWORD })
+        {
+            if (!CredReadW(target, credType, 0, out var credPtr) || credPtr == IntPtr.Zero)
+                continue;
+
+            try
+            {
+                var cred = Marshal.PtrToStructure<CREDENTIAL>(credPtr);
+                userName = cred.UserName ?? string.Empty;
+                if (cred.CredentialBlob != IntPtr.Zero && cred.CredentialBlobSize > 0)
+                {
+                    var bytes = new byte[cred.CredentialBlobSize];
+                    Marshal.Copy(cred.CredentialBlob, bytes, 0, bytes.Length);
+                    // Windows Credential Manager stores Generic/Domain passwords as UTF-16LE (or UTF-8 if odd length).
+                    password = (bytes.Length % 2 == 0)
+                        ? System.Text.Encoding.Unicode.GetString(bytes).TrimEnd('\0')
+                        : System.Text.Encoding.UTF8.GetString(bytes).TrimEnd('\0');
+                }
+                return !string.IsNullOrWhiteSpace(userName) && !string.IsNullOrEmpty(password);
+            }
+            finally
+            {
+                CredFree(credPtr);
+            }
+        }
+
+        return false;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct CREDENTIAL
+    {
+        public uint Flags;
+        public uint Type;
+        public string? TargetName;
+        public string? Comment;
+        public System.Runtime.InteropServices.ComTypes.FILETIME LastWritten;
+        public uint CredentialBlobSize;
+        public IntPtr CredentialBlob;
+        public uint Persist;
+        public uint AttributeCount;
+        public IntPtr Attributes;
+        public string? TargetAlias;
+        public string? UserName;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct CREDUI_INFO
+    {
+        public int cbSize;
+        public IntPtr hwndParent;
+        public string? pszMessageText;
+        public string? pszCaptionText;
+        public IntPtr hbmBanner;
+    }
+
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CredReadW(string target, uint type, uint reservedFlag, out IntPtr credentialPtr);
+
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CredWriteW([In] ref CREDENTIAL userCredential, uint flags);
+
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CredDeleteW(string target, uint type, uint flags);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern void CredFree(IntPtr buffer);
+
+    [DllImport("credui.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern uint CredUIPromptForWindowsCredentialsW(
+        ref CREDUI_INFO pUiInfo,
+        uint dwAuthError,
+        ref uint pulAuthPackage,
+        IntPtr pvInAuthBuffer,
+        uint ulInAuthBufferSize,
+        out IntPtr ppvOutAuthBuffer,
+        out uint pulOutAuthBufferSize,
+        [MarshalAs(UnmanagedType.Bool)] ref bool pfSave,
+        uint dwFlags);
+
+    [DllImport("credui.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CredPackAuthenticationBufferW(
+        uint dwFlags,
+        string pszUserName,
+        string pszPassword,
+        IntPtr pPackedCredentials,
+        ref uint pcbPackedCredentials);
+
+    [DllImport("credui.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CredUnPackAuthenticationBufferW(
+        uint dwFlags,
+        IntPtr pAuthBuffer,
+        uint cbAuthBuffer,
+        System.Text.StringBuilder pszUserName,
+        ref uint pcchMaxUserName,
+        System.Text.StringBuilder pszDomainName,
+        ref uint pcchMaxDomainName,
+        System.Text.StringBuilder pszPassword,
+        ref uint pcchMaxPassword);
+
+    [DllImport("ole32.dll")]
+    private static extern void CoTaskMemFree(IntPtr pv);
+
     public void Dispose()
     {
         if (_disposed) return;
@@ -438,8 +803,10 @@ public sealed class RdpChildSessionHost : IDisposable
 
     private sealed class RdpHostForm : Form
     {
-        private readonly RdpAxHost _axHost;
+        private readonly string _clsid;
+        private RdpAxHost _axHost;
         private readonly RdpEventSink _eventSink;
+        private RdpLoopbackCredential? _activeCredential;
         private bool _allowClose;
         private System.Drawing.Point _lastVisibleLocation = new(80, 80);
         private System.Drawing.Size _lastVisibleSize = new(1280, 760);
@@ -453,6 +820,7 @@ public sealed class RdpChildSessionHost : IDisposable
 
         public RdpHostForm(string clsid)
         {
+            _clsid = clsid;
             Text = "OK-Manager — Windows 子会话预览";
             StartPosition = FormStartPosition.Manual;
             Size = _lastVisibleSize;
@@ -460,21 +828,34 @@ public sealed class RdpChildSessionHost : IDisposable
             ShowInTaskbar = false;
             Opacity = 0;
 
-            _axHost = new RdpAxHost(clsid)
-            {
-                Dock = DockStyle.Fill
-            };
-
-            ((System.ComponentModel.ISupportInitialize)_axHost).BeginInit();
-            Controls.Add(_axHost);
-            ((System.ComponentModel.ISupportInitialize)_axHost).EndInit();
+            _axHost = CreateAxHost();
 
             _eventSink = new RdpEventSink(
                 () => DiagnosticLog?.Invoke("RDP 事件: OnConnecting"),
-                () => RdpConnected?.Invoke(),
+                () =>
+                {
+                    if (_activeCredential is { SaveOnSuccess: true } toSave)
+                    {
+                        _activeCredential = null;
+                        if (TryWriteGenericCredential(ManagedLoopbackCredentialTarget, toSave.UserName, toSave.Password))
+                        {
+                            DiagnosticLog?.Invoke($"已将本地子会话凭据保存到 Windows 凭据管理器（{ManagedLoopbackCredentialTarget}）。");
+                        }
+                        else
+                        {
+                            DiagnosticLog?.Invoke($"保存本地子会话凭据失败 (错误码 {Marshal.GetLastWin32Error()})。");
+                        }
+                    }
+                    else
+                    {
+                        _activeCredential = null;
+                    }
+                    RdpConnected?.Invoke();
+                },
                 () => RdpLoginComplete?.Invoke(),
                 reason =>
                 {
+                    _activeCredential = null;
                     int extReason = 0;
                     string desc = string.Empty;
                     try
@@ -486,8 +867,25 @@ public sealed class RdpChildSessionHost : IDisposable
                     catch { }
                     RdpDisconnected?.Invoke(reason, extReason, desc);
                 },
-                code => RdpFatalError?.Invoke(code),
-                () => DiagnosticLog?.Invoke("RDP 事件: OnAuthenticationWarningDisplayed"));
+                code =>
+                {
+                    _activeCredential = null;
+                    RdpFatalError?.Invoke(code);
+                },
+                () =>
+                {
+                    // If our managed saved credential was rejected, remove the stale entry so
+                    // the next connection prompts for a fresh password.
+                    if (_activeCredential?.LoadedFromTarget == ManagedLoopbackCredentialTarget)
+                    {
+                        if (TryDeleteGenericCredential(ManagedLoopbackCredentialTarget))
+                        {
+                            DiagnosticLog?.Invoke($"已清除失效的本地子会话凭据（{ManagedLoopbackCredentialTarget}）。");
+                        }
+                    }
+                    _activeCredential = null;
+                    DiagnosticLog?.Invoke("RDP 事件: OnAuthenticationWarningDisplayed");
+                });
 
             FormClosing += (_, e) =>
             {
@@ -500,13 +898,98 @@ public sealed class RdpChildSessionHost : IDisposable
             };
         }
 
-        public void ConnectChildSession(int width, int height, bool showPreview)
+        private RdpAxHost CreateAxHost()
+        {
+            var host = new RdpAxHost(_clsid)
+            {
+                Dock = DockStyle.Fill
+            };
+
+            ((System.ComponentModel.ISupportInitialize)host).BeginInit();
+            Controls.Add(host);
+            ((System.ComponentModel.ISupportInitialize)host).EndInit();
+            return host;
+        }
+
+        private void RecreateAxHost()
+        {
+            try
+            {
+                _axHost.DetachEvents();
+                Controls.Remove(_axHost);
+                _axHost.Dispose();
+            }
+            catch
+            {
+                // Best-effort cleanup of stale COM ActiveX control.
+            }
+
+            _axHost = CreateAxHost();
+        }
+
+        private short TryGetConnectedState()
+        {
+            try
+            {
+                dynamic rdp = _axHost.Ocx;
+                return (short)rdp.Connected;
+            }
+            catch
+            {
+                return 0;
+            }
+        }
+
+        public bool ConnectChildSession(int width, int height, bool showPreview, RdpLoopbackCredential? credential = null)
         {
             // Keep the host window active (not minimized) so DWM continues rendering in the Child Session.
             Show();
             SetPreviewVisible(showPreview);
 
             _axHost.CreateControl();
+
+            var connectedState = TryGetConnectedState();
+            if (connectedState == 1 && ChildSessionEnvironmentService.TryGetChildSessionId().HasValue)
+            {
+                _axHost.AttachEvents(_eventSink);
+                DiagnosticLog?.Invoke("检测到本地回环 RDP 子会话已处于连接状态，直接复用当前会话。");
+                return true;
+            }
+
+            if (connectedState != 0)
+            {
+                DiagnosticLog?.Invoke($"检测到 RDP 控件残留状态 (Connected={connectedState})，正在重建控件后重新连接...");
+                try
+                {
+                    dynamic existingRdp = _axHost.Ocx;
+                    existingRdp.Disconnect();
+                }
+                catch
+                {
+                    // Ignore disconnect errors before recreating the ActiveX control.
+                }
+
+                RecreateAxHost();
+                _axHost.CreateControl();
+            }
+
+            try
+            {
+                ConfigureAndConnect(width, height, credential);
+            }
+            catch (COMException ex)
+            {
+                DiagnosticLog?.Invoke($"RDP COM 调用异常 ({ex.Message})，正在重建控件并重试连接...");
+                RecreateAxHost();
+                _axHost.CreateControl();
+                ConfigureAndConnect(width, height, credential);
+            }
+
+            return false;
+        }
+
+        private void ConfigureAndConnect(int width, int height, RdpLoopbackCredential? credential)
+        {
             _axHost.AttachEvents(_eventSink);
 
             dynamic rdp = _axHost.Ocx;
@@ -530,9 +1013,18 @@ public sealed class RdpChildSessionHost : IDisposable
             rdp.DesktopHeight = height;
             rdp.ColorDepth = 32;
 
-            if (!TryApplySavedLoopbackCredentials(rdp))
+            // Only apply credentials when we have a password (from Credential Manager or the native prompt).
+            _activeCredential = null;
+            if (credential is not null && !string.IsNullOrWhiteSpace(credential.UserName) && !string.IsNullOrEmpty(credential.Password))
             {
-                TryApplyCurrentUserName(rdp);
+                if (TryApplyLoopbackCredential(rdp, credential.UserName, credential.Password, credential.LoadedFromTarget))
+                {
+                    _activeCredential = credential;
+                }
+            }
+            else
+            {
+                TryApplySavedLoopbackCredentials(rdp);
             }
 
             try
@@ -557,7 +1049,57 @@ public sealed class RdpChildSessionHost : IDisposable
                 catch { }
             }
 
+            TryEnableCredentialSaving(rdp);
+
             rdp.Connect();
+        }
+
+        /// <summary>
+        /// Enables IMsRdpClientNonScriptable4::AllowCredentialSaving so the Windows Security
+        /// credential prompt displays and honors "Remember me", saving TERMSRV/localhost to
+        /// Windows Credential Manager for subsequent unattended Child Session logins.
+        /// </summary>
+        private unsafe void TryEnableCredentialSaving(object ocx)
+        {
+            var iidNonScriptable4 = new Guid("f50fa8aa-1c7d-4f59-b15c-a90cacae1fcb");
+            IntPtr pUnk = IntPtr.Zero;
+            IntPtr pNonScriptable4 = IntPtr.Zero;
+            try
+            {
+                pUnk = Marshal.GetIUnknownForObject(ocx);
+                int qiHr = Marshal.QueryInterface(pUnk, in iidNonScriptable4, out pNonScriptable4);
+                if (qiHr != 0 || pNonScriptable4 == IntPtr.Zero)
+                {
+                    DiagnosticLog?.Invoke($"RDP 控件不支持 IMsRdpClientNonScriptable4 (0x{qiHr:X8})，无法启用凭据保存。");
+                    return;
+                }
+
+                // IMsRdpClientNonScriptable4 vtable slot 45 = put_AllowCredentialSaving(VARIANT_BOOL).
+                const int putAllowCredentialSavingSlot = 45;
+                IntPtr vtable = Marshal.ReadIntPtr(pNonScriptable4);
+                IntPtr fnPtr = Marshal.ReadIntPtr(vtable, putAllowCredentialSavingSlot * IntPtr.Size);
+                var putAllowCredentialSaving = (delegate* unmanaged[Stdcall]<IntPtr, short, int>)fnPtr;
+                int hr = putAllowCredentialSaving(pNonScriptable4, -1); // VARIANT_TRUE
+                if (hr == 0)
+                {
+                    DiagnosticLog?.Invoke("已启用 AllowCredentialSaving（允许保存 RDP 凭据）。");
+                }
+                else
+                {
+                    DiagnosticLog?.Invoke($"设置 AllowCredentialSaving 失败 (0x{hr:X8})。");
+                }
+            }
+            catch (Exception ex)
+            {
+                DiagnosticLog?.Invoke($"启用 AllowCredentialSaving 异常（忽略）: {ex.Message}");
+            }
+            finally
+            {
+                if (pNonScriptable4 != IntPtr.Zero)
+                    Marshal.Release(pNonScriptable4);
+                if (pUnk != IntPtr.Zero)
+                    Marshal.Release(pUnk);
+            }
         }
 
         /// <summary>
@@ -566,130 +1108,47 @@ public sealed class RdpChildSessionHost : IDisposable
         /// </summary>
         private bool TryApplySavedLoopbackCredentials(dynamic rdp)
         {
-            string[] targets = ["TERMSRV/localhost", "ok-script/child-session/localhost"];
-            foreach (var target in targets)
+            if (!TryReadSavedLoopbackCredential(out var userName, out var password, out var target))
+                return false;
+
+            if (TryApplyLoopbackCredential(rdp, userName, password, target))
             {
-                if (!TryReadGenericCredential(target, out var userName, out var password))
-                    continue;
-
-                if (string.IsNullOrWhiteSpace(userName) || string.IsNullOrEmpty(password))
-                    continue;
-
-                try
-                {
-                    var sep = userName.IndexOf('\\');
-                    if (sep > 0 && sep < userName.Length - 1)
-                    {
-                        rdp.Domain = userName[..sep];
-                        rdp.UserName = userName[(sep + 1)..];
-                    }
-                    else
-                    {
-                        rdp.UserName = userName;
-                    }
-
-                    dynamic adv2 = rdp.AdvancedSettings2;
-                    adv2.ClearTextPassword = password;
-                    DiagnosticLog?.Invoke($"已从 Windows 凭据管理器加载本地子会话凭据（{target}）。");
-                    return true;
-                }
-                catch (Exception ex)
-                {
-                    DiagnosticLog?.Invoke($"应用已保存凭据失败（忽略）: {ex.Message}");
-                }
+                _activeCredential = new RdpLoopbackCredential(userName, password, SaveOnSuccess: false, LoadedFromTarget: target);
+                return true;
             }
 
             return false;
         }
 
-        /// <summary>
-        /// Pre-fills the RDP username/domain with the current Windows user (including Microsoft Account
-        /// email via NetUserGetInfo level 24 or Entra ID UPN) so that if Windows shows a credential
-        /// prompt, the username box is already populated correctly.
-        /// </summary>
-        private void TryApplyCurrentUserName(dynamic rdp)
+        private bool TryApplyLoopbackCredential(dynamic rdp, string userName, string password, string? sourceTarget)
         {
             try
             {
-                var (domain, userName) = ResolveCurrentRdpUser();
-                if (string.IsNullOrWhiteSpace(userName))
-                    return;
-
-                if (!string.IsNullOrWhiteSpace(domain))
+                var sep = userName.IndexOf('\\');
+                if (sep > 0 && sep < userName.Length - 1)
                 {
-                    rdp.Domain = domain;
+                    rdp.Domain = userName[..sep];
+                    rdp.UserName = userName[(sep + 1)..];
+                }
+                else
+                {
+                    rdp.UserName = userName;
                 }
 
-                rdp.UserName = userName;
-                var scope = string.IsNullOrWhiteSpace(domain) ? "当前账户" : domain;
-                DiagnosticLog?.Invoke($"已预填当前子会话用户名（{scope}）。");
+                dynamic adv2 = rdp.AdvancedSettings2;
+                adv2.ClearTextPassword = password;
+                var msg = !string.IsNullOrWhiteSpace(sourceTarget)
+                    ? $"已从 Windows 凭据管理器加载本地子会话凭据（{sourceTarget}）。"
+                    : "已应用当前账户的子会话登录凭据。";
+                DiagnosticLog?.Invoke(msg);
+                return true;
             }
             catch (Exception ex)
             {
-                DiagnosticLog?.Invoke($"预填当前用户名失败（忽略）: {ex.Message}");
+                DiagnosticLog?.Invoke($"应用登录凭据失败（忽略）: {ex.Message}");
+                return false;
             }
         }
-
-        private static bool TryReadGenericCredential(string target, out string userName, out string password)
-        {
-            userName = string.Empty;
-            password = string.Empty;
-
-            const uint CRED_TYPE_GENERIC = 1;
-            const uint CRED_TYPE_DOMAIN_PASSWORD = 2;
-
-            foreach (var credType in new[] { CRED_TYPE_GENERIC, CRED_TYPE_DOMAIN_PASSWORD })
-            {
-                if (!CredReadW(target, credType, 0, out var credPtr) || credPtr == IntPtr.Zero)
-                    continue;
-
-                try
-                {
-                    var cred = Marshal.PtrToStructure<CREDENTIAL>(credPtr);
-                    userName = cred.UserName ?? string.Empty;
-                    if (cred.CredentialBlob != IntPtr.Zero && cred.CredentialBlobSize > 0)
-                    {
-                        var bytes = new byte[cred.CredentialBlobSize];
-                        Marshal.Copy(cred.CredentialBlob, bytes, 0, bytes.Length);
-                        // Windows Credential Manager stores Generic/Domain passwords as UTF-16LE (or UTF-8 if odd length).
-                        password = (bytes.Length % 2 == 0)
-                            ? System.Text.Encoding.Unicode.GetString(bytes).TrimEnd('\0')
-                            : System.Text.Encoding.UTF8.GetString(bytes).TrimEnd('\0');
-                    }
-                    return !string.IsNullOrWhiteSpace(userName) && !string.IsNullOrEmpty(password);
-                }
-                finally
-                {
-                    CredFree(credPtr);
-                }
-            }
-
-            return false;
-        }
-
-        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-        private struct CREDENTIAL
-        {
-            public uint Flags;
-            public uint Type;
-            public string? TargetName;
-            public string? Comment;
-            public System.Runtime.InteropServices.ComTypes.FILETIME LastWritten;
-            public uint CredentialBlobSize;
-            public IntPtr CredentialBlob;
-            public uint Persist;
-            public uint AttributeCount;
-            public IntPtr Attributes;
-            public string? TargetAlias;
-            public string? UserName;
-        }
-
-        [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool CredReadW(string target, uint type, uint reservedFlag, out IntPtr credentialPtr);
-
-        [DllImport("advapi32.dll", SetLastError = true)]
-        private static extern void CredFree(IntPtr buffer);
 
         /// <summary>
         /// Pre-trusts this machine's own Remote Desktop TLS certificate for loopback "localhost"
@@ -726,17 +1185,33 @@ public sealed class RdpChildSessionHost : IDisposable
 
         public void DisconnectChildSession()
         {
+            var connectedState = TryGetConnectedState();
+            var needsReset = false;
             try
             {
                 dynamic rdp = _axHost.Ocx;
-                if ((short)rdp.Connected != 0)
+                if (connectedState != 0)
                 {
                     rdp.Disconnect();
+                }
+
+                // If the control was mid-handshake (e.g. timed out on an auth prompt),
+                // Disconnect() may not cancel the pending connection; recreate the ActiveX
+                // control so it cannot finish connecting later in the background.
+                if (connectedState == 2)
+                {
+                    needsReset = true;
                 }
             }
             catch
             {
-                // Ignore if already disconnected.
+                // Recreate the ActiveX control if Disconnect() threw on a bad COM state.
+                needsReset = true;
+            }
+
+            if (needsReset)
+            {
+                RecreateAxHost();
             }
 
             SetPreviewVisible(false);
