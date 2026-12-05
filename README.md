@@ -8,6 +8,8 @@
 
 [**下载最新版**](https://github.com/ok-oldking/ok-manager/releases/latest) · [更新日志](CHANGELOG.zh-CN.md) · [反馈问题](https://github.com/ok-oldking/ok-manager/issues) · [官网文档](https://ok-script.com/ok-manager/)
 
+国内下载：[Mirror酱](https://mirrorchyan.com/zh/projects?rid=ok-manager) · [百度网盘（提取码 rvna）](https://pan.baidu.com/s/1KIvRZjknFEM3qJGGIbMkPQ?pwd=rvna) · [夸克网盘](https://pan.quark.cn/s/8ca58ea5fcbc)
+
 [点击链接加入群聊【OK脚本管家】](https://qm.qq.com/q/Da11K9ethe)
 
 </div>
