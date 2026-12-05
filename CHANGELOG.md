@@ -3,6 +3,11 @@
 Each release has a `## vX.Y.Z (YYYY-MM-DD)` section. The release workflow copies the section of the
 tagged version into the GitHub release notes, and OK-Manager shows it as the update notes.
 
+## v0.1.18 (2026-12-05)
+- Added a restart confirmation dialog after Child Session One-Click Repair succeeds, allowing users to restart Windows immediately.
+- Prompt to run One-Click Repair automatically on the first Child Session failure when environment repair is needed, and clarified repair hints to explicitly point to "Child Session -> One-Click Repair".
+- Added an "Export Logs" button on the Logs tab that packages the latest day's logs and run reports into a `.7z` archive (kept within 20 MB by trimming older reports first), exports it to the user's Downloads folder (or system temp folder if unavailable), and opens it in File Explorer.
+
 ## v0.1.17 (2026-12-05)
 - Added China download links (MirrorChyan, Baidu Netdisk, Quark Netdisk) to the README and to the Chinese part of the GitHub release notes.
 
