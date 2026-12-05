@@ -128,7 +128,7 @@ public sealed class ChildSessionController : IChildSessionController, IDisposabl
         if (!env.IsReady)
         {
             throw new InvalidOperationException(
-                "Windows 子会话环境未就绪，请先点击“一键修复”。" +
+                Loc.Get("Child_EnvNotReadyToRun") +
                 string.Join(" ", env.DiagnosticMessages));
         }
 

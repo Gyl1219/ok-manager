@@ -230,7 +230,7 @@ public sealed class ChildSessionEnvironmentService
         var rdpHardwareGpuEnabled = IsRdpHardwareGpuEnabled();
         if (!rdpHardwareGpuEnabled)
         {
-            diagnostics.Add("远程桌面硬件 GPU 策略尚未启用（bEnumerateHWBeforeSW），点击“一键修复”可自动启用（建议重启后生效）。");
+            diagnostics.Add("远程桌面硬件 GPU 策略尚未启用（bEnumerateHWBeforeSW），请前往「子会话 -> 一键修复」自动启用（建议重启后生效）。");
         }
 
         uint? childSessionId = TryGetChildSessionId();

@@ -18,13 +18,23 @@ public partial class LogsViewModel : ViewModelBase
     public const string AllFilterKey = "__all__";
 
     private readonly AppPaths _paths;
+    private readonly LogHubService? _logHub;
+    private readonly Action<string>? _statusCallback;
+    private readonly Func<string, string, Task>? _showAlertHandler;
     private readonly List<LogEntry> _allEntries = new();
     private const int MaxBufferedEntries = 4000;
     private bool _isRefreshingLocale;
 
-    public LogsViewModel(AppPaths paths)
+    public LogsViewModel(
+        AppPaths paths,
+        LogHubService? logHub = null,
+        Action<string>? statusCallback = null,
+        Func<string, string, Task>? showAlertHandler = null)
     {
         _paths = paths;
+        _logHub = logHub;
+        _statusCallback = statusCallback;
+        _showAlertHandler = showAlertHandler;
         AvailableScriptFilters.Add(new LogFilterOption(AllFilterKey, Loc.Get("Logs_FilterAll")));
         _selectedScriptFilter = AvailableScriptFilters[0];
 
@@ -47,6 +57,10 @@ public partial class LogsViewModel : ViewModelBase
 
     [ObservableProperty]
     private bool _autoScroll = true;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ExportLogsCommand))]
+    private bool _isExporting;
 
     partial void OnSelectedScriptFilterChanged(LogFilterOption value)
     {
@@ -167,6 +181,49 @@ public partial class LogsViewModel : ViewModelBase
     {
         _allEntries.Clear();
         FilteredEntries.Clear();
+    }
+
+    private bool CanExportLogs() => !IsExporting;
+
+    [RelayCommand(CanExecute = nameof(CanExportLogs))]
+    private async Task ExportLogsAsync()
+    {
+        if (IsExporting) return;
+        IsExporting = true;
+        _statusCallback?.Invoke(Loc.Get("Logs_Exporting"));
+
+        try
+        {
+            var result = await Task.Run(() => LogExportService.ExportLatestLogs(_paths));
+            var sizeMb = result.SizeBytes / (1024.0 * 1024.0);
+            var statusMsg = result.DroppedReportCount > 0
+                ? Loc.Format("Logs_ExportDoneTrimmed", Path.GetFileName(result.ArchivePath), sizeMb, result.DroppedReportCount)
+                : Loc.Format("Logs_ExportDone", Path.GetFileName(result.ArchivePath), sizeMb);
+
+            _statusCallback?.Invoke(statusMsg);
+            _logHub?.LogInfo("system", $"{statusMsg} -> {result.ArchivePath}", Loc.Get("Common_System"));
+
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "explorer.exe",
+                Arguments = $"/select,\"{result.ArchivePath}\"",
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            var errMsg = Loc.Format("Logs_ExportFailed", ex.Message);
+            _statusCallback?.Invoke(errMsg);
+            _logHub?.LogError("system", errMsg, Loc.Get("Common_System"));
+            if (_showAlertHandler is not null)
+            {
+                await _showAlertHandler(Loc.Get("Logs_ExportLogs"), errMsg);
+            }
+        }
+        finally
+        {
+            IsExporting = false;
+        }
     }
 
     [RelayCommand]

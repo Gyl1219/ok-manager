@@ -1,0 +1,329 @@
+using System.Diagnostics;
+using System.Globalization;
+using Microsoft.Win32;
+using ScriptManager.Core.Localization;
+
+namespace ScriptManager.Core.Services;
+
+public sealed record LogExportResult(
+    string ArchivePath,
+    long SizeBytes,
+    DateOnly ExportedDate,
+    int LogFileCount,
+    int IncludedReportCount,
+    int DroppedReportCount,
+    bool UsedTempFallback);
+
+/// <summary>
+/// Exports the latest day's logs and run reports into a .7z archive, keeping the resulting
+/// archive within a configurable size budget (default 20 MB) by pruning reports first.
+/// </summary>
+public static class LogExportService
+{
+    public const long DefaultMaxArchiveSizeBytes = 20L * 1024 * 1024;
+
+    public static (string DirectoryPath, bool UsedTempFallback) ResolveExportDirectory(string? downloadsDirectoryOverride = null)
+    {
+        var downloads = downloadsDirectoryOverride ?? TryGetUserDownloadsDirectory();
+        if (!string.IsNullOrWhiteSpace(downloads) && Directory.Exists(downloads))
+        {
+            return (downloads, false);
+        }
+
+        var tempDir = Path.GetTempPath();
+        Directory.CreateDirectory(tempDir);
+        return (tempDir, true);
+    }
+
+    public static LogExportResult ExportLatestLogs(
+        AppPaths paths,
+        long maxArchiveSizeBytes = DefaultMaxArchiveSizeBytes,
+        string? downloadsDirectoryOverride = null,
+        DateTimeOffset? now = null)
+    {
+        if (maxArchiveSizeBytes <= 0)
+            throw new ArgumentOutOfRangeException(nameof(maxArchiveSizeBytes));
+
+        var logsDir = paths.LogsDirectory;
+        if (!Directory.Exists(logsDir))
+            throw new InvalidOperationException(Loc.Get("Logs_ExportNoFiles"));
+
+        var logFiles = Directory.EnumerateFiles(logsDir, "*.log", SearchOption.TopDirectoryOnly)
+            .Select(f => (Path: f, Date: ParseLogFileDate(f)))
+            .ToList();
+
+        var reportsRoot = RunMonitor.ReportsRoot(paths);
+        var reportDirs = Directory.Exists(reportsRoot)
+            ? Directory.EnumerateDirectories(reportsRoot)
+                .Select(d => (Path: d, Timestamp: ParseReportTimestamp(d)))
+                .Select(x => (x.Path, Date: DateOnly.FromDateTime(x.Timestamp), x.Timestamp))
+                .ToList()
+            : [];
+
+        if (logFiles.Count == 0 && reportDirs.Count == 0)
+            throw new InvalidOperationException(Loc.Get("Logs_ExportNoFiles"));
+
+        var latestDate = logFiles.Select(x => x.Date)
+            .Concat(reportDirs.Select(x => x.Date))
+            .Max();
+
+        var latestLogs = logFiles
+            .Where(x => x.Date == latestDate)
+            .Select(x => x.Path)
+            .OrderBy(x => x, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        // Sort oldest-first so trimming drops the oldest reports first and preserves the newest.
+        var latestReports = reportDirs
+            .Where(x => x.Date == latestDate)
+            .OrderBy(x => x.Timestamp)
+            .ThenBy(x => x.Path, StringComparer.OrdinalIgnoreCase)
+            .Select(x => x.Path)
+            .ToList();
+
+        var historyPath = Path.Combine(reportsRoot, "history.json");
+        var includeHistory = File.Exists(historyPath);
+
+        var (outputDir, usedTempFallback) = ResolveExportDirectory(downloadsDirectoryOverride);
+        var stamp = (now ?? DateTimeOffset.Now).ToLocalTime().ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+        var archivePath = Path.Combine(outputDir, $"ok-manager-logs-{stamp}.7z");
+
+        var stagingRoot = Path.Combine(Path.GetTempPath(), $"ok-manager-log-export-{Guid.NewGuid():N}");
+        var stagingLogsDir = Path.Combine(stagingRoot, "logs");
+        var stagingReportsDir = Path.Combine(stagingLogsDir, "reports");
+
+        try
+        {
+            Directory.CreateDirectory(stagingLogsDir);
+
+            var stagedLogs = new List<string>();
+            foreach (var logFile in latestLogs)
+            {
+                var dest = Path.Combine(stagingLogsDir, Path.GetFileName(logFile));
+                CopyFileShared(logFile, dest);
+                stagedLogs.Add(dest);
+            }
+
+            var stagedReports = new Queue<string>();
+            if (latestReports.Count > 0 || includeHistory)
+            {
+                Directory.CreateDirectory(stagingReportsDir);
+                if (includeHistory)
+                {
+                    CopyFileShared(historyPath, Path.Combine(stagingReportsDir, "history.json"));
+                }
+
+                foreach (var reportDir in latestReports)
+                {
+                    var destDir = Path.Combine(stagingReportsDir, Path.GetFileName(reportDir));
+                    CopyDirectoryShared(reportDir, destDir);
+                    stagedReports.Enqueue(destDir);
+                }
+            }
+
+            var droppedReports = 0;
+            CreateSevenZipArchive(stagingRoot, archivePath);
+            var archiveSize = new FileInfo(archivePath).Length;
+
+            // If over the size limit, prioritize removing report folders (oldest first).
+            while (archiveSize > maxArchiveSizeBytes && stagedReports.Count > 0)
+            {
+                var oldestReport = stagedReports.Dequeue();
+                TryDeleteDirectory(oldestReport);
+                droppedReports++;
+
+                if (stagedReports.Count == 0 && !includeHistory)
+                {
+                    TryDeleteDirectory(stagingReportsDir);
+                }
+
+                CreateSevenZipArchive(stagingRoot, archivePath);
+                archiveSize = new FileInfo(archivePath).Length;
+            }
+
+            // If still over the limit after dropping all report folders, drop history.json as well.
+            if (archiveSize > maxArchiveSizeBytes && Directory.Exists(stagingReportsDir))
+            {
+                TryDeleteDirectory(stagingReportsDir);
+                CreateSevenZipArchive(stagingRoot, archivePath);
+                archiveSize = new FileInfo(archivePath).Length;
+            }
+
+            // Last-resort safeguard: if logs alone exceed the limit, drop the largest non-core logs first.
+            while (archiveSize > maxArchiveSizeBytes && stagedLogs.Count > 1)
+            {
+                var victim = stagedLogs
+                    .OrderBy(IsCoreLogFile)
+                    .ThenByDescending(f => new FileInfo(f).Length)
+                    .First();
+                stagedLogs.Remove(victim);
+                TryDeleteFile(victim);
+
+                CreateSevenZipArchive(stagingRoot, archivePath);
+                archiveSize = new FileInfo(archivePath).Length;
+            }
+
+            return new LogExportResult(
+                ArchivePath: archivePath,
+                SizeBytes: archiveSize,
+                ExportedDate: latestDate,
+                LogFileCount: stagedLogs.Count,
+                IncludedReportCount: stagedReports.Count,
+                DroppedReportCount: droppedReports,
+                UsedTempFallback: usedTempFallback);
+        }
+        catch
+        {
+            TryDeleteFile(archivePath);
+            throw;
+        }
+        finally
+        {
+            TryDeleteDirectory(stagingRoot);
+        }
+    }
+
+    internal static DateOnly ParseLogFileDate(string filePath)
+    {
+        var stem = Path.GetFileNameWithoutExtension(filePath);
+        if (stem.Length >= 9 &&
+            stem[^9] == '-' &&
+            DateOnly.TryParseExact(stem[^8..], "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
+        {
+            return parsed;
+        }
+
+        return DateOnly.FromDateTime(File.GetLastWriteTime(filePath));
+    }
+
+    internal static DateTime ParseReportTimestamp(string dirPath)
+    {
+        var name = Path.GetFileName(dirPath);
+        if (name.Length > 15 &&
+            name[^16] == '-' &&
+            DateTime.TryParseExact(name[^15..], "yyyyMMdd-HHmmss", CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var parsed))
+        {
+            return parsed;
+        }
+
+        return Directory.GetLastWriteTime(dirPath);
+    }
+
+    private static bool IsCoreLogFile(string filePath)
+    {
+        var name = Path.GetFileName(filePath);
+        return name.StartsWith("system-", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("child-session-", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string? TryGetUserDownloadsDirectory()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            try
+            {
+                using var key = Registry.CurrentUser.OpenSubKey(
+                    @"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders");
+                if (key?.GetValue("{374DE290-123F-4565-9164-39C4925E467B}") is string raw &&
+                    !string.IsNullOrWhiteSpace(raw))
+                {
+                    var expanded = Environment.ExpandEnvironmentVariables(raw).Trim();
+                    if (!string.IsNullOrWhiteSpace(expanded))
+                        return expanded;
+                }
+            }
+            catch
+            {
+                // Fall back to %USERPROFILE%\Downloads.
+            }
+        }
+
+        var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        return string.IsNullOrWhiteSpace(profile) ? null : Path.Combine(profile, "Downloads");
+    }
+
+    private static void CreateSevenZipArchive(string stagingRoot, string outputArchivePath)
+    {
+        TryDeleteFile(outputArchivePath);
+
+        var tarExe = OperatingSystem.IsWindows()
+            ? Path.Combine(Environment.SystemDirectory, "tar.exe")
+            : "tar";
+        if (OperatingSystem.IsWindows() && !File.Exists(tarExe))
+            tarExe = "tar.exe";
+
+        var psi = new ProcessStartInfo
+        {
+            FileName = tarExe,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        psi.ArgumentList.Add("-a");
+        psi.ArgumentList.Add("-cf");
+        psi.ArgumentList.Add(outputArchivePath);
+        psi.ArgumentList.Add("-C");
+        psi.ArgumentList.Add(stagingRoot);
+        psi.ArgumentList.Add("logs");
+
+        using var proc = Process.Start(psi)
+            ?? throw new InvalidOperationException("Failed to start tar.exe to create .7z archive.");
+
+        var stderr = proc.StandardError.ReadToEnd();
+        proc.WaitForExit();
+
+        if (proc.ExitCode != 0 || !File.Exists(outputArchivePath))
+        {
+            throw new InvalidOperationException(
+                $"Creating .7z archive failed (exit {proc.ExitCode}): {stderr.Trim()}");
+        }
+    }
+
+    private static void CopyFileShared(string sourcePath, string destinationPath)
+    {
+        using var src = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var dst = new FileStream(destinationPath, FileMode.Create, FileAccess.Write, FileShare.None);
+        src.CopyTo(dst);
+    }
+
+    private static void CopyDirectoryShared(string sourceDir, string destinationDir)
+    {
+        Directory.CreateDirectory(destinationDir);
+        foreach (var file in Directory.EnumerateFiles(sourceDir))
+        {
+            CopyFileShared(file, Path.Combine(destinationDir, Path.GetFileName(file)));
+        }
+
+        foreach (var subDir in Directory.EnumerateDirectories(sourceDir))
+        {
+            CopyDirectoryShared(subDir, Path.Combine(destinationDir, Path.GetFileName(subDir)));
+        }
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+        catch
+        {
+            // Best-effort cleanup.
+        }
+    }
+
+    private static void TryDeleteDirectory(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path))
+                Directory.Delete(path, recursive: true);
+        }
+        catch
+        {
+            // Best-effort cleanup.
+        }
+    }
+}

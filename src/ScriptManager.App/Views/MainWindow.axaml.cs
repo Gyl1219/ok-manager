@@ -16,6 +16,8 @@ public partial class MainWindow : Window
                 vm.ShowInstallDialogHandler = dialog => new InstallProgressWindow(dialog).ShowDialog(this);
                 vm.ShowAlertHandler = (title, message) =>
                     new ConfirmWindow(title, message, Loc.Get("Common_Ok"), showCancel: false).ShowDialog<bool>(this);
+                vm.ShowConfirmHandler = (title, message, confirmText) =>
+                    new ConfirmWindow(title, message, confirmText, showCancel: true).ShowDialog<bool>(this);
             }
         };
     }

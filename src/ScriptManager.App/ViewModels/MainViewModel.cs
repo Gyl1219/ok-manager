@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Styling;
+using System.Diagnostics;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -47,6 +48,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     private bool _isAutoRunCheckActive;
     private bool _shutdownPending;
     private Task? _initializeTask;
+    private bool _hasPromptedChildSessionRepair;
     private bool _disposed;
 
     public AppPaths Paths { get; }
@@ -89,7 +91,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         ScriptsVm = new ScriptsViewModel(Paths, ManifestService, StateStore, AppState, QueueVm, _childSystemSupport.IsSupported);
         _runHistoryStore = new RunHistoryStoreService(Paths);
         ReportsVm = new ReportsViewModel(Paths, _runHistoryStore, () => AppState.DailyResetHour);
-        LogsVm = new LogsViewModel(Paths);
+        LogsVm = new LogsViewModel(Paths, _logHub, msg => StatusBarText = msg, (title, msg) =>
+            ShowAlertHandler is not null ? ShowAlertHandler(title, msg) : Task.CompletedTask);
         ChildSessionVm = new ChildSessionViewModel(StateStore, AppState, _childSystemSupport);
         _emulatorDiscovery = new EmulatorDiscoveryService();
         _emulatorManager = new EmulatorManagerService(_emulatorDiscovery, _logHub);
@@ -464,6 +467,9 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     /// <summary>Set by the main window: shows a modal single-button alert (title, message).</summary>
     public Func<string, string, Task>? ShowAlertHandler { get; set; }
 
+    /// <summary>Set by the main window: shows a modal confirmation dialog (title, message, confirmText).</summary>
+    public Func<string, string, string, Task<bool>>? ShowConfirmHandler { get; set; }
+
     private async Task<InstallResult> InstallOrUpdateAsync(ScriptItemViewModel item)
     {
         using var cts = new CancellationTokenSource();
@@ -623,6 +629,11 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             ReportPath = result.ReportPath
         };
         await RecordRunHistoryAsync(isQueueRun: false, startedAt, endedAt, result.WasCancelled, new[] { historyItem });
+
+        if (mode == ExecutionSessionMode.ChildSession && !result.WasCancelled && result.ErrorMessage is not null)
+        {
+            await TryPromptRepairChildSessionIfNeededAsync();
+        }
     }
 
     private async Task StopScriptAsync(ScriptItemViewModel item)
@@ -853,6 +864,12 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                     {
                         scriptFailed = true;
                         lastError = result.ErrorMessage ?? Loc.Format("Main_ExecFailedFmt", target.ShortDisplayName, result.ExitCode);
+
+                        if (target.Kind == ExecutionTargetKind.Desktop &&
+                            target.SessionMode == ExecutionSessionMode.ChildSession)
+                        {
+                            await TryPromptRepairChildSessionIfNeededAsync();
+                        }
                     }
                 }
 
@@ -1082,6 +1099,66 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         await RefreshChildEnvironmentAsync();
         ChildSessionVm.StatusMessage = message;
         StatusBarText = success ? Loc.Get("Main_ChildRepairDone") : message;
+
+        if (success && ShowConfirmHandler is not null)
+        {
+            var restartNow = await Dispatcher.UIThread.InvokeAsync(() =>
+                ShowConfirmHandler(
+                    Loc.Get("Child_RestartPromptTitle"),
+                    Loc.Format("Child_RestartPromptMessage", message),
+                    Loc.Get("Child_RestartNowBtn")));
+            if (restartNow)
+            {
+                RestartComputer();
+            }
+        }
+    }
+
+    private async Task TryPromptRepairChildSessionIfNeededAsync()
+    {
+        if (_hasPromptedChildSessionRepair || ShowConfirmHandler is null)
+            return;
+
+        var status = await Task.Run(() => _childController.CheckEnvironment());
+        await Dispatcher.UIThread.InvokeAsync(() => ChildSessionVm.ApplyEnvironmentStatus(status));
+
+        if (!status.IsSystemVersionSupported || status.IsReady)
+            return;
+
+        _hasPromptedChildSessionRepair = true;
+        var details = status.DiagnosticMessages.Count > 0
+            ? string.Join(Environment.NewLine, status.DiagnosticMessages)
+            : Loc.Get("Child_EnvNotReady");
+        var shouldRepair = await Dispatcher.UIThread.InvokeAsync(() =>
+            ShowConfirmHandler(
+                Loc.Get("Child_RepairPromptTitle"),
+                Loc.Format("Child_RepairPromptMessage", details),
+                Loc.Get("Child_RepairNowBtn")));
+
+        if (shouldRepair)
+        {
+            await RepairChildEnvironmentAsync();
+        }
+    }
+
+    private void RestartComputer()
+    {
+        try
+        {
+            _logHub.LogInfo("child-session", "用户确认一键修复后立即重启电脑。", "环境修复");
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "shutdown.exe",
+                Arguments = "/r /t 0",
+                UseShellExecute = false,
+                CreateNoWindow = true
+            });
+        }
+        catch (Exception ex)
+        {
+            _logHub.LogError("child-session", $"触发系统重启失败: {ex.Message}", "环境修复");
+            StatusBarText = Loc.Format("Child_RestartFailed", ex.Message);
+        }
     }
 
     private async Task ConnectChildSessionAsync()
@@ -1100,6 +1177,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             ChildSessionVm.ConnectionState = ChildSessionConnectionState.Error;
             ChildSessionVm.StatusMessage = ex.Message;
             _logHub.LogError("child-session", $"子会话连接失败: {ex.Message}", "子会话");
+            await TryPromptRepairChildSessionIfNeededAsync();
         }
     }
 
