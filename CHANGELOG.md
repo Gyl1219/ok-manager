@@ -3,6 +3,9 @@
 Each release has a `## vX.Y.Z (YYYY-MM-DD)` section. The release workflow copies the section of the
 tagged version into the GitHub release notes, and OK-Manager shows it as the update notes.
 
+## v0.1.17 (2026-12-05)
+- Added China download links (MirrorChyan, Baidu Netdisk, Quark Netdisk) to the README and to the Chinese part of the GitHub release notes.
+
 ## v0.1.16 (2026-12-05)
 - Fixed Child Session RDP `COMException` ("Unexpected HRESULT has been returned from a call to a COM component") when reconnecting over an already-connected or mid-handshake ActiveX control.
 - Replaced RDP username pre-fill with a native Windows Security credential prompt (`CredUIPromptForWindowsCredentialsW`) that locks the username to the current account, clearly specifies Microsoft account vs. local/work password (including Windows Hello guidance), never times out while waiting for login, and saves credentials to Windows Credential Manager after a successful connection.
