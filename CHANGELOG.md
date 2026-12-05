@@ -3,6 +3,10 @@
 Each release has a `## vX.Y.Z (YYYY-MM-DD)` section. The release workflow copies the section of the
 tagged version into the GitHub release notes, and OK-Manager shows it as the update notes.
 
+## v0.1.16 (2026-12-05)
+- Fixed Child Session RDP `COMException` ("Unexpected HRESULT has been returned from a call to a COM component") when reconnecting over an already-connected or mid-handshake ActiveX control.
+- Replaced RDP username pre-fill with a native Windows Security credential prompt (`CredUIPromptForWindowsCredentialsW`) that locks the username to the current account, clearly specifies Microsoft account vs. local/work password (including Windows Hello guidance), never times out while waiting for login, and saves credentials to Windows Credential Manager after a successful connection.
+
 ## v0.1.15 (2026-12-04)
 - Pre-fill the current Windows user name (including Microsoft Account `MicrosoftAccount\<email>`, Entra ID `AzureAD\<UPN>`, and local/domain accounts) when connecting to a Child Session without saved credentials, so the Windows Security dialog only asks for the password.
 

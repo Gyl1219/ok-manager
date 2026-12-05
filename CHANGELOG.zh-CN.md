@@ -2,6 +2,10 @@
 
 每个版本对应一个 `## vX.Y.Z (YYYY-MM-DD)` 小节。发布流程会把对应版本的小节写入 GitHub Release 说明，OK-Manager 内也会将其作为更新说明显示。
 
+## v0.1.16 (2026-12-05)
+- 修复本地回环 RDP 子会话在控件残留连接状态或握手中断后重连时抛出 COM 异常（`Unexpected HRESULT has been returned from a call to a COM component`）的问题。
+- 改用系统原生 Windows 安全中心凭据弹窗进行子会话登录：锁定当前账户用户名不可修改、按账户类型明确提示输入 Microsoft 账户密码或本地密码（含 Windows Hello 登录说明）、等待登录不再超时，并在连接成功后自动将凭据保存至 Windows 凭据管理器。
+
 ## v0.1.15 (2026-12-04)
 - 未保存本地子会话凭据时，连接子会话会自动预填当前 Windows 账户用户名（支持 Microsoft 账户 `MicrosoftAccount\<邮箱>`、Entra ID `AzureAD\<UPN>` 以及本地/域账户），Windows 安全中心弹窗只需输入密码即可。
 
