@@ -8,7 +8,7 @@
 
 [**下载最新版**](https://github.com/ok-oldking/ok-manager/releases/latest) · [更新日志](CHANGELOG.zh-CN.md) · [反馈问题](https://github.com/ok-oldking/ok-manager/issues) · [官网文档](https://ok-script.com/ok-manager/)
 
-国内下载：[Mirror酱](https://mirrorchyan.com/zh/projects?rid=ok-manager) · [百度网盘（提取码 rvna）](https://pan.baidu.com/s/1KIvRZjknFEM3qJGGIbMkPQ?pwd=rvna) · [夸克网盘](https://pan.quark.cn/s/8ca58ea5fcbc)
+国内下载：[Mirror酱](https://mirrorchyan.com/zh/projects?rid=ok-manager) · [百度网盘（提取码 mucg）](https://pan.baidu.com/s/1nDKEHGrMV62t7jf726YsWA?pwd=mucg) · [夸克网盘](https://pan.quark.cn/s/d8b1a14b8896)
 
 [点击链接加入群聊【OK脚本管家】](https://qm.qq.com/q/Da11K9ethe)
 
@@ -53,7 +53,7 @@
 2. 运行安装包，按提示完成安装。
 3. 启动软件。每次启动时 Windows 会询问是否允许以管理员身份运行，请选择「是」。
 
-也可以从 [Mirror酱](https://mirrorchyan.com/zh/projects?rid=ok-manager) 下载，或使用 v0.1.8 安装包的 [百度网盘（提取码 rvna）](https://pan.baidu.com/s/1KIvRZjknFEM3qJGGIbMkPQ?pwd=rvna)和 [夸克网盘](https://pan.quark.cn/s/8ca58ea5fcbc)。
+也可以从 [Mirror酱](https://mirrorchyan.com/zh/projects?rid=ok-manager) 下载，或使用 v0.1.18 安装包的 [百度网盘（提取码 mucg）](https://pan.baidu.com/s/1nDKEHGrMV62t7jf726YsWA?pwd=mucg)和 [夸克网盘](https://pan.quark.cn/s/d8b1a14b8896)。
 
 > 不想安装？下载以 `-full.7z` 结尾的文件，解压到一个普通文件夹（不要放在 Program Files 里）即可使用。`-update.7z` 和 `-files.json` 供软件自动更新使用，不需要手动下载。
 

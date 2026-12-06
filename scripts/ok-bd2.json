@@ -13,6 +13,10 @@
   "category": "游戏自动化",
   "icon": "icons/ok-bd2.png",
   "homepageUrl": "https://github.com/GodRaymond233/ok-bd2",
+  "shareLinks": {
+    "baidu": "https://pan.baidu.com/s/1Am-m8kG2-fW0uSHFJKJ-Ng?pwd=j4e2",
+    "quark": "https://pan.quark.cn/s/b08e74f5ffa7"
+  },
   "sources": [
     {
       "type": "GitHubRelease",
