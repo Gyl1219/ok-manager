@@ -154,6 +154,18 @@ public sealed class GitHubReleaseService : IDisposable
             .ConfigureAwait(false);
 
         var matchedAsset = SelectBestAsset(release.Assets, source.AssetPattern);
+        if (matchedAsset is null && source.AssetReleaseLookback > 0)
+        {
+            // The newest release may only carry backend packages (e.g. a .whl) while the installable
+            // frontend stays on an older release; walk back until one carries a matching asset.
+            var older = await FindReleaseWithAssetAsync(source, cancellationToken).ConfigureAwait(false);
+            if (older is not null)
+            {
+                release = older.Value.Release;
+                matchedAsset = older.Value.Asset;
+            }
+        }
+
         if (matchedAsset is null)
         {
             var available = string.Join(", ", release.Assets.Select(a => a.Name));
@@ -175,9 +187,67 @@ public sealed class GitHubReleaseService : IDisposable
         };
     }
 
-    /// <summary>Latest published release of <paramref name="repo"/> ("owner/name"), including its notes and asset digests.</summary>
-    public Task<GitHubReleaseDto> FetchLatestReleaseAsync(
+    /// <summary>
+    /// The newest release of <paramref name="source"/>'s repo whose assets match its pattern, looking back
+    /// <see cref="DownloadSource.AssetReleaseLookback"/> releases. Null when none matches.
+    /// </summary>
+    private async Task<(GitHubReleaseDto Release, GitHubAssetDto Asset)?> FindReleaseWithAssetAsync(
+        DownloadSource source,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(source.Repo) || !source.Repo.Contains('/'))
+            return null;
+
+        var releases = await FetchReleaseListAsync(
+                source.Repo.Trim(),
+                source.IncludePrereleases,
+                source.AssetReleaseLookback + 1,
+                cancellationToken)
+            .ConfigureAwait(false);
+
+        foreach (var candidate in releases)
+        {
+            var asset = SelectBestAsset(candidate.Assets, source.AssetPattern);
+            if (asset is not null)
+                return (candidate, asset);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Published releases of <paramref name="repo"/>, newest first, capped at <paramref name="count"/>.
+    /// Read failures return an empty list: the caller then reports the latest release's own mismatch.
+    /// </summary>
+    private async Task<IReadOnlyList<GitHubReleaseDto>> FetchReleaseListAsync(
         string repo,
+        bool includePrereleases,
+        int count,
+        CancellationToken cancellationToken)
+    {
+        var perPage = Math.Clamp(count, 1, 30);
+        using var response = await GetApiAsync(
+                $"https://api.github.com/repos/{repo}/releases?per_page={perPage}",
+                cancellationToken)
+            .ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+            return Array.Empty<GitHubReleaseDto>();
+
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        var releases = await JsonSerializer
+            .DeserializeAsync<List<GitHubReleaseDto>>(stream, cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
+        if (releases is null)
+            return Array.Empty<GitHubReleaseDto>();
+
+        return releases
+            .Where(r => !r.Draft && (includePrereleases || !r.Prerelease))
+            .Take(perPage)
+            .ToList();
+    }
+
+    /// <summary>Latest published release of <paramref name="repo"/> ("owner/name"), including its notes and asset digests.</summary>
+    public Task<GitHubReleaseDto> FetchLatestReleaseAsync(        string repo,
         bool includePrereleases = false,
         CancellationToken cancellationToken = default)
         => FetchReleaseDtoAsync(repo, includePrereleases, cancellationToken);
