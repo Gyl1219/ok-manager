@@ -3,6 +3,10 @@
 Each release has a `## vX.Y.Z (YYYY-MM-DD)` section. The release workflow copies the section of the
 tagged version into the GitHub release notes, and OK-Manager shows it as the update notes.
 
+## v0.1.21 (2026-12-06)
+- Added a Notifications tab: after a queue run (and optionally a single-project run), OK-Manager sends a summary to Windows notifications, email (SMTP, with QQ and 163 presets), Server酱, PushPlus, WeCom, DingTalk, Feishu, Bark, Discord or a custom webhook. You can limit it to runs with problems or failures, and test each channel.
+- Email and Discord also attach each project's run report as an HTML file with its screenshots.
+
 ## v0.1.20 (2026-12-06)
 - Added ALAS (AzurLaneAutoScript, Azur Lane). The queue runs every due task and ends the run once the scheduler goes idle.
 - Fixed MAA still showing an update after it updated itself in its own app: the installed version is now read from MAA's files.
