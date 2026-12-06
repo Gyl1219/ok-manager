@@ -62,6 +62,85 @@ public class GameProcessTreeTests
         Assert.Empty(GameProcessTree.Find(processes, "Client-Win64-Shipping.exe"));
     }
 
+    private const string NteRoot = @"G:\Neverness To Everness";
+    private const string NteGame = "HTGame.exe";
+
+    private static JobProcessInfo OkNte => P(5, 1, @"E:\ok-manager\installed\ok-nte\ok-nte.exe");
+    private static JobProcessInfo NteLauncher => P(20, 5, $@"{NteRoot}\NTELauncher.exe");
+    private static JobProcessInfo NteGameProcess => P(21, 20, $@"{NteRoot}\Client\WindowsNoEditor\HT\Binaries\Win64\HTGame.exe");
+
+    [Fact]
+    public void Tracker_keeps_the_launcher_as_game_after_the_game_exits()
+    {
+        var tracker = new GameProcessTracker(NteGame);
+        Assert.Equal(new[] { 20, 21 }, tracker.Observe(new[] { OkNte, NteLauncher, NteGameProcess }).Order());
+
+        // The script killed HTGame.exe and left the launcher open.
+        Assert.Equal(new[] { 20 }, tracker.Observe(new[] { OkNte, NteLauncher }).Order());
+        Assert.Empty(GameProcessTree.Find(new[] { OkNte, NteLauncher }, NteGame));
+    }
+
+    [Fact]
+    public void Tracker_adds_later_children_of_the_launcher_and_forgets_exited_processes()
+    {
+        var tracker = new GameProcessTracker(NteGame);
+        tracker.Observe(new[] { OkNte, NteLauncher, NteGameProcess });
+
+        var helper = P(22, 20, $@"{NteRoot}\Launcher\WebHelper.exe");
+        Assert.Equal(new[] { 20, 22 }, tracker.Observe(new[] { OkNte, NteLauncher, helper }).Order());
+
+        // PID 20 exited and was reused by an unrelated script process: not the game any more.
+        Assert.Empty(tracker.Observe(new[] { OkNte }));
+        Assert.Empty(tracker.Observe(new[] { OkNte, P(20, 5, @"C:\Python\python.exe") }));
+    }
+
+    [Fact]
+    public async Task Wait_ends_when_only_the_launcher_of_an_exited_game_is_left()
+    {
+        var tracker = new GameProcessTracker(NteGame);
+        tracker.Observe(new[] { OkNte, NteLauncher, NteGameProcess });
+
+        var job = new FakeJob(new[] { NteLauncher });
+        var reported = new List<IReadOnlyList<JobProcessInfo>>();
+        var game = await job.WaitForScriptProcessesExitAsync(tracker, reported.Add, CancellationToken.None)
+            .WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(new[] { 20 }, game.Select(p => p.Id));
+        Assert.Empty(reported);
+    }
+
+    [Fact]
+    public async Task Wait_reports_the_script_processes_it_waits_for()
+    {
+        var job = new FakeJob(
+            new[] { P(6, 1, @"C:\script\helper.exe") },
+            Array.Empty<JobProcessInfo>());
+        var reported = new List<IReadOnlyList<JobProcessInfo>>();
+
+        var game = await job.WaitForScriptProcessesExitAsync(new GameProcessTracker(NteGame), reported.Add, CancellationToken.None)
+            .WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Empty(game);
+        Assert.Equal(new[] { 6 }, Assert.Single(reported).Select(p => p.Id));
+        Assert.Equal("helper.exe (PID 6)", ProcessJobExtensions.DescribeProcesses(reported[0]));
+    }
+
+    private sealed class FakeJob(params IReadOnlyList<JobProcessInfo>[] snapshots) : IProcessJob
+    {
+        private int _next;
+
+        public IReadOnlyList<JobProcessInfo> GetProcesses()
+            => snapshots[Math.Min(_next++, snapshots.Length - 1)];
+
+        public int ActiveProcessCount => GetProcesses().Count;
+        public IReadOnlyList<int> GetProcessIds() => GetProcesses().Select(p => p.Id).ToList();
+        public void AssignProcess(Process process) { }
+        public void AssignProcessHandle(IntPtr processHandle) { }
+        public void Terminate(uint exitCode = 1) { }
+        public void KeepProcessesOnClose() { }
+        public void Dispose() { }
+    }
+
     [Fact]
     public void Released_job_leaves_processes_running_when_closed()
     {

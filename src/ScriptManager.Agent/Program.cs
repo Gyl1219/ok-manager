@@ -249,13 +249,30 @@ internal static class Program
 
             using var reg = managed.Cts.Token.Register(() => managed.TerminateTree());
 
+            // Watch the run from the start: a script may close the game before it exits and leave
+            // the game's launcher open, which is then only known as the game from earlier snapshots.
+            var gameTracker = new GameProcessTracker(request.GameProcess);
+            using var watchCts = CancellationTokenSource.CreateLinkedTokenSource(managed.Cts.Token);
+            if (managed.Job is { } watchedJob)
+                _ = gameTracker.Watch(watchedJob, watchCts.Token);
+
             try
             {
                 await process.WaitForExitAsync(managed.Cts.Token).ConfigureAwait(false);
 
                 if (managed.Job is { ActiveProcessCount: > 0 } job)
                 {
-                    var game = await job.WaitForScriptProcessesExitAsync(request.GameProcess, managed.Cts.Token).ConfigureAwait(false);
+                    var game = await job.WaitForScriptProcessesExitAsync(
+                        gameTracker,
+                        waiting => _ = SendAsync(new AgentMessage
+                        {
+                            Type = AgentMessageType.Log,
+                            ScriptId = scriptId,
+                            LogLevel = LogLevelKind.Info,
+                            LogSource = "ChildAgent",
+                            Message = $"仍在等待脚本进程退出：{ProcessJobExtensions.DescribeProcesses(waiting)}"
+                        }),
+                        managed.Cts.Token).ConfigureAwait(false);
                     if (game.Count > 0)
                         job.KeepProcessesOnClose(); // the script left the game running
                 }
@@ -273,6 +290,10 @@ internal static class Program
                     Message = "Terminated in Child Session."
                 }).ConfigureAwait(false);
                 return;
+            }
+            finally
+            {
+                watchCts.Cancel();
             }
 
             await SendAsync(new AgentMessage

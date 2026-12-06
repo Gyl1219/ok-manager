@@ -26,30 +26,131 @@ public sealed record JobProcessInfo(int Id, int ParentId, string? ExecutablePath
 
 public static class ProcessJobExtensions
 {
+    private static readonly TimeSpan WaitingReportInterval = TimeSpan.FromSeconds(60);
+
     /// <summary>
     /// Waits until every script process in the job has exited. Launchers such as <c>ok-ww.cmd</c>
     /// start the real program and exit immediately, so the root process exiting does not mean the
-    /// script has finished. Processes of the game (see <see cref="GameProcessTree"/>) are not waited
-    /// for: a script may start the game and leave it running, and the game would otherwise keep the
-    /// run going forever.
+    /// script has finished. Processes of the game (see <see cref="GameProcessTracker"/>) are not
+    /// waited for: a script may start the game and leave it running, and the game would otherwise
+    /// keep the run going forever.
     /// </summary>
+    /// <param name="tracker">
+    /// The tracker that watched the job during the run, so a game launcher whose game the script
+    /// already closed is still known as part of the game.
+    /// </param>
+    /// <param name="reportWaiting">
+    /// Called with the script processes still running when the wait starts, then once a minute.
+    /// </param>
     /// <returns>The game processes still running once the script processes have exited.</returns>
     public static async Task<IReadOnlyList<JobProcessInfo>> WaitForScriptProcessesExitAsync(
         this IProcessJob job,
-        string? gameProcess,
+        GameProcessTracker tracker,
+        Action<IReadOnlyList<JobProcessInfo>>? reportWaiting,
         CancellationToken cancellationToken)
     {
+        DateTimeOffset? nextReport = DateTimeOffset.UtcNow;
         while (true)
         {
             var processes = job.GetProcesses();
             if (processes.Count == 0)
                 return Array.Empty<JobProcessInfo>();
 
-            var game = GameProcessTree.Find(processes, gameProcess);
+            var game = tracker.Observe(processes);
             if (game.Count == processes.Count)
                 return processes;
 
+            if (reportWaiting is not null && DateTimeOffset.UtcNow >= nextReport)
+            {
+                reportWaiting(processes.Where(p => !game.Contains(p.Id)).ToList());
+                nextReport = DateTimeOffset.UtcNow + WaitingReportInterval;
+            }
+
             await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    public static Task<IReadOnlyList<JobProcessInfo>> WaitForScriptProcessesExitAsync(
+        this IProcessJob job,
+        string? gameProcess,
+        CancellationToken cancellationToken)
+        => job.WaitForScriptProcessesExitAsync(new GameProcessTracker(gameProcess), null, cancellationToken);
+
+    /// <summary>"name.exe (PID 123), ..." for log messages.</summary>
+    public static string DescribeProcesses(IEnumerable<JobProcessInfo> processes)
+        => string.Join(", ", processes.Select(p =>
+            $"{(string.IsNullOrEmpty(p.ExecutablePath) ? "?" : Path.GetFileName(p.ExecutablePath))} (PID {p.Id})"));
+}
+
+/// <summary>
+/// Remembers which processes of a run belong to the game. <see cref="GameProcessTree"/> only
+/// recognizes the game's launcher while the game runs under it; a script that closes the game
+/// before it exits (OK-NTE kills <c>HTGame.exe</c> but leaves the NTE launcher open) would
+/// otherwise leave a launcher that looks like a script process and keeps the run waiting forever.
+/// Call <see cref="Watch"/> while the script runs, then pass the tracker to
+/// <see cref="ProcessJobExtensions.WaitForScriptProcessesExitAsync(IProcessJob, GameProcessTracker, Action{IReadOnlyList{JobProcessInfo}}?, CancellationToken)"/>.
+/// </summary>
+public sealed class GameProcessTracker
+{
+    private readonly string? _gameProcess;
+    private readonly HashSet<int> _known = new();
+    private readonly object _lock = new();
+
+    public GameProcessTracker(string? gameProcess)
+    {
+        _gameProcess = gameProcess;
+    }
+
+    /// <summary>
+    /// Ids of the game processes among <paramref name="processes"/>: those <see cref="GameProcessTree"/>
+    /// finds now, those it found in earlier snapshots and that are still running, and their descendants.
+    /// </summary>
+    public IReadOnlySet<int> Observe(IReadOnlyList<JobProcessInfo> processes)
+    {
+        lock (_lock)
+        {
+            var alive = new HashSet<int>(processes.Select(p => p.Id));
+            // Forget exited processes so a reused PID is not taken for the game.
+            _known.IntersectWith(alive);
+            _known.UnionWith(GameProcessTree.Find(processes, _gameProcess));
+
+            bool added;
+            do
+            {
+                added = false;
+                foreach (var p in processes)
+                {
+                    if (!_known.Contains(p.Id) && p.ParentId != p.Id && _known.Contains(p.ParentId))
+                        added |= _known.Add(p.Id);
+                }
+            } while (added);
+
+            return new HashSet<int>(_known);
+        }
+    }
+
+    /// <summary>Observes the job's processes every second until <paramref name="cancellationToken"/> is cancelled.</summary>
+    public async Task Watch(IProcessJob job, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(_gameProcess))
+            return;
+
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            try
+            {
+                Observe(job.GetProcesses());
+                await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch
+            {
+                // The job may be closed while the run ends; the final wait observes again anyway.
+                return;
+            }
         }
     }
 }
