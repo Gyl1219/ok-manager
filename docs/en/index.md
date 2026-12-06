@@ -23,6 +23,7 @@ Keep your daily game scripts in one place: install with one click, update automa
 | Arknights | [MAA](https://github.com/MaaAssistantArknights/MaaAssistantArknights) |
 | Reverse: 1999 | [M9A](https://github.com/MAA1999/M9A) |
 | GODDESS OF VICTORY: NIKKE | [NIKKEAutoScript](https://github.com/megumiss/NIKKEAutoScript) |
+| Limbus Company | [AALC](https://github.com/KIYI671/AhabAssistantLimbusCompany) |
 | Azur Lane | [ALAS](https://github.com/LmeSzinc/AzurLaneAutoScript) |
 | Arknights: Endfield | [OK-EndField](https://github.com/AliceJump/ok-end-field) |
 | Neverness to Everness | [OK-NTE](https://github.com/BnanZ0/ok-nte) |
@@ -34,7 +35,7 @@ Keep your daily game scripts in one place: install with one click, update automa
 | Star Resonance | [OK-Star-Resonance](https://github.com/Sanheiii/ok-star-resonance) |
 | Onmyoji | [OK-Onmyoji](https://github.com/YunLiuZ/ok-Onmyoji) |
 
-Every project except MAA, M9A, NIKKEAutoScript and ALAS can run in a child session.
+Every project except MAA, M9A, NIKKEAutoScript, ALAS and AALC can run in a child session.
 
 ## Next steps
 

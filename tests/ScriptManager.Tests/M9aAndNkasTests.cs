@@ -135,6 +135,38 @@ public sealed class M9aAndNkasTests : IDisposable
     }
 
     [Fact]
+    public void Aalc_Downloads7zPackage_AndQueueStartsTasksThenExitsGameAndAalc()
+    {
+        var aalc = LoadCatalog().Single(m => m.Id == "aalc");
+
+        var sources = aalc.GetDownloadSources();
+        Assert.Equal(new[] { DownloadSourceType.MirrorChyan, DownloadSourceType.GitHubRelease }, sources.Select(s => s.Type));
+        Assert.Equal("AALC", sources[0].ResourceId);
+        Assert.Equal(".7z", sources[0].PackageExtension);
+        Assert.Equal("KIYI671/AhabAssistantLimbusCompany", sources[1].Repo);
+
+        var assets = new List<GitHubReleaseService.GitHubAssetDto>
+        {
+            new() { Name = "Source code.zip" },
+            new() { Name = "AALC_V1.6.2.7z" }
+        };
+        Assert.Equal("AALC_V1.6.2.7z", GitHubReleaseService.SelectBestAsset(assets, sources[1].AssetPattern)!.Name);
+
+        // AALC.exe asks for elevation itself and relaunches when it lacks it, which would end the queued
+        // process at once; the game is started through Steam, so it stays on the main desktop.
+        Assert.True(aalc.RequiresAdmin);
+        Assert.False(aalc.SupportsChildSession);
+        Assert.Equal("LimbusCompany.exe", aalc.GameWindow!.Process);
+
+        // "start" runs the selected tasks; "--exit 6" closes the game and AALC once they finish.
+        Assert.Equal("AALC.exe", aalc.Executable);
+        var queued = ManifestService.CreateQueueRunManifest(aalc);
+        Assert.Equal("AALC.exe", queued.Executable);
+        Assert.Equal("start --exit 6", queued.Arguments);
+        Assert.Null(queued.CompletionLogPattern);
+    }
+
+    [Fact]
     public async Task Coordinator_StopsRunOnCompletionLine_AndCountsItAsSuccess()
     {
         using var runner = new MainDesktopScriptRunner(_paths, _logs, new Win32ProcessJobFactory());

@@ -33,6 +33,7 @@
 | <img src="scripts/icons/maa.png" width="40" alt=""> | 明日方舟 | [MAA](https://github.com/MaaAssistantArknights/MaaAssistantArknights) |
 | <img src="scripts/icons/m9a.png" width="40" alt=""> | 重返未来：1999 | [M9A](https://github.com/MAA1999/M9A) |
 | <img src="scripts/icons/nkas.png" width="40" alt=""> | 胜利女神：NIKKE | [NIKKEAutoScript](https://github.com/megumiss/NIKKEAutoScript) |
+| <img src="scripts/icons/aalc.png" width="40" alt=""> | 边狱公司 | [AALC](https://github.com/KIYI671/AhabAssistantLimbusCompany) |
 | <img src="scripts/icons/alas.png" width="40" alt=""> | 碧蓝航线 | [ALAS](https://github.com/LmeSzinc/AzurLaneAutoScript) |
 | <img src="scripts/icons/ok-end-field.png" width="40" alt=""> | 明日方舟：终末地 | [OK-EndField](https://github.com/AliceJump/ok-end-field) |
 | <img src="scripts/icons/ok-nte.png" width="40" alt=""> | 异环 | [OK-NTE](https://github.com/BnanZ0/ok-nte) |
@@ -44,7 +45,7 @@
 | <img src="scripts/icons/ok-star-resonance.png" width="40" alt=""> | 星痕共鸣 | [OK-Star-Resonance](https://github.com/Sanheiii/ok-star-resonance) |
 | <img src="scripts/icons/ok-onmyoji.png" width="40" alt=""> | 阴阳师 | [OK-Onmyoji](https://github.com/YunLiuZ/ok-Onmyoji) |
 
-除 MAA、M9A、NIKKEAutoScript 与 ALAS 外，其余项目都支持在子会话中运行。
+除 MAA、M9A、NIKKEAutoScript、ALAS 与 AALC 外，其余项目都支持在子会话中运行。
 
 ## 下载与安装
 

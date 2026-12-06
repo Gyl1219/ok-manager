@@ -1,0 +1,49 @@
+{
+  "id": "aalc",
+  "name": "AALC（边狱公司小助手）",
+  "description": "Limbus Company（边狱公司）PC 端自动化工具。点击启动打开图形界面配置游戏、队伍与任务（首次使用需先在其中完成配置），队列中以命令行启动当前勾选的任务，完成后关闭游戏并退出 AALC。运行队列前请先关闭图形界面。",
+  "nameI18n": {
+    "en": "AALC (Limbus Company)",
+    "zh-Hant": "AALC（邊獄公司小助手）"
+  },
+  "descriptionI18n": {
+    "en": "Limbus Company PC automation tool. Start opens the GUI to configure the game, teams and tasks (set it up there before the first queue run); queue starts the currently selected tasks from the command line, then closes the game and exits AALC. Close the GUI before running the queue.",
+    "zh-Hant": "Limbus Company（邊獄公司）PC 端自動化工具。點擊啟動開啟圖形介面設定遊戲、隊伍與任務（首次使用需先在其中完成設定），佇列中以命令列啟動目前勾選的任務，完成後關閉遊戲並退出 AALC。執行佇列前請先關閉圖形介面。"
+  },
+  "category": "游戏自动化",
+  "icon": "icons/aalc.png",
+  "homepageUrl": "https://github.com/KIYI671/AhabAssistantLimbusCompany",
+  "shareLinks": {
+    "baidu": "https://pan.baidu.com/s/1sMFqYXDgxb8_uNng8rnhig?pwd=a8gy",
+    "quark": "https://pan.quark.cn/s/6afa9cfbf4de"
+  },
+  "sources": [
+    {
+      "type": "MirrorChyan",
+      "resourceId": "AALC",
+      "channel": "stable",
+      "packageExtension": ".7z",
+      "installerType": "Archive",
+      "stripTopLevelDirectory": true
+    },
+    {
+      "type": "GitHubRelease",
+      "repo": "KIYI671/AhabAssistantLimbusCompany",
+      "assetPattern": "AALC_V*.7z",
+      "includePrereleases": false,
+      "installerType": "Archive",
+      "stripTopLevelDirectory": true
+    }
+  ],
+  "installDirectory": "installed/aalc",
+  "executable": "AALC.exe",
+  "arguments": "",
+  "queueArguments": "start --exit 6",
+  "workingDirectory": "",
+  "gameWindow": {
+    "process": "LimbusCompany.exe"
+  },
+  "requiresAdmin": true,
+  "supportsChildSession": false,
+  "defaultSessionMode": "MainDesktop"
+}
