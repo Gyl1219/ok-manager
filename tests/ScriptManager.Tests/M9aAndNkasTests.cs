@@ -99,6 +99,42 @@ public sealed class M9aAndNkasTests : IDisposable
     }
 
     [Fact]
+    public void Alas_DownloadsCnFullPackage_AndQueueRunsSchedulerUntilIdle()
+    {
+        var alas = LoadCatalog().Single(m => m.Id == "alas");
+
+        var sources = alas.GetDownloadSources();
+        Assert.Equal(new[] { DownloadSourceType.GitHubRelease }, sources.Select(s => s.Type));
+        Assert.Equal("LmeSzinc/AzurLaneAutoScript", sources[0].Repo);
+
+        var assets = new List<GitHubReleaseService.GitHubAssetDto>
+        {
+            new() { Name = "AlasApp_0.4.13_full.7z" },
+            new() { Name = "AlasApp_0.4.13_fullcn.7z" }
+        };
+        Assert.Equal("AlasApp_0.4.13_fullcn.7z", GitHubReleaseService.SelectBestAsset(assets, sources[0].AssetPattern)!.Name);
+        Assert.Equal("AlasApp_0.4.13_full.7z", GitHubReleaseService.SelectBestAsset(assets.Take(1).ToList(), sources[0].AssetPattern)!.Name);
+
+        // Start opens the Alas GUI; the button run never stops on the idle log line.
+        Assert.Equal("Alas.exe", alas.Executable);
+        Assert.Null(alas.CompletionLogPattern);
+        Assert.False(alas.SupportsChildSession);
+
+        var queued = ManifestService.CreateQueueRunManifest(alas);
+        Assert.Equal("toolkit/python.exe", queued.Executable);
+        Assert.Equal("-u alas.py", queued.Arguments);
+        Assert.NotNull(queued.CompletionLogPattern);
+
+        // alas.py runs from the install root, not from toolkit\.
+        var installDir = _paths.ResolveInstallDirectory(queued);
+        Assert.Equal(installDir, _paths.ResolveWorkingDirectory(queued));
+
+        var pattern = new System.Text.RegularExpressions.Regex(queued.CompletionLogPattern!);
+        Assert.Matches(pattern, "2026-12-06 13:00:00.123 | INFO | Wait until 2026-12-07 00:00:00 for task `Commission`");
+        Assert.DoesNotMatch(pattern, "2026-12-06 13:00:00.123 | INFO | Scheduler: Start task `Commission`");
+    }
+
+    [Fact]
     public async Task Coordinator_StopsRunOnCompletionLine_AndCountsItAsSuccess()
     {
         using var runner = new MainDesktopScriptRunner(_paths, _logs, new Win32ProcessJobFactory());

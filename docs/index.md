@@ -23,6 +23,7 @@
 | 明日方舟 | [MAA](https://github.com/MaaAssistantArknights/MaaAssistantArknights) |
 | 重返未来：1999 | [M9A](https://github.com/MAA1999/M9A) |
 | 胜利女神：NIKKE | [NIKKEAutoScript](https://github.com/megumiss/NIKKEAutoScript) |
+| 碧蓝航线 | [ALAS](https://github.com/LmeSzinc/AzurLaneAutoScript) |
 | 明日方舟：终末地 | [OK-EndField](https://github.com/AliceJump/ok-end-field) |
 | 异环 | [OK-NTE](https://github.com/BnanZ0/ok-nte) |
 | 二重螺旋 | [OK-DNA](https://github.com/BnanZ0/ok-duet-night-abyss) |
@@ -33,7 +34,7 @@
 | 星痕共鸣 | [OK-Star-Resonance](https://github.com/Sanheiii/ok-star-resonance) |
 | 阴阳师 | [OK-Onmyoji](https://github.com/YunLiuZ/ok-Onmyoji) |
 
-除 MAA、M9A 与 NIKKEAutoScript 外，其余项目都支持在子会话中运行。
+除 MAA、M9A、NIKKEAutoScript 与 ALAS 外，其余项目都支持在子会话中运行。
 
 ## 下一步
 
