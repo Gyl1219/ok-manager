@@ -11,7 +11,8 @@ public enum ChildSessionConnectionState
 public sealed record ChildSessionSystemSupport(
     bool IsSupported,
     string OsDisplayName,
-    string? EditionId);
+    string? EditionId,
+    bool IsHomeEdition = false);
 
 public sealed class ChildSessionEnvironmentStatus
 {

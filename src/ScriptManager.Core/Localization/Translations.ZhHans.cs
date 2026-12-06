@@ -293,8 +293,9 @@ internal static partial class Translations
         ["Child_ResMatchPrimary"] = "跟随主显示器",
         ["Child_SystemUnsupportedShort"] = "系统不支持",
         ["Child_UnsupportedAlertTitle"] = "当前系统不支持子会话",
-        ["Child_UnsupportedAlertMessage"] = "您当前的系统版本（{0}）不支持 Windows 子会话功能。请升级系统至 64 位 Windows 10/11 专业版、企业版或教育版后再使用。",
-        ["Child_DiagSystemUnsupported"] = "当前系统版本（{0}）不支持 Windows 子会话功能，请升级至 64 位 Windows 专业版、企业版或教育版。",
+        ["Child_UnsupportedAlertMessage"] = "您当前的系统（{0}）不支持 Windows 子会话功能。子会话需要 64 位 Windows 10/11。",
+        ["Child_DiagSystemUnsupported"] = "当前系统（{0}）不支持 Windows 子会话功能，需要 64 位 Windows 10/11。",
+        ["Child_DiagHomeEdition"] = "{0} 为家庭版。家庭版不能作为远程桌面主机供其他电脑连接，但本机子会话通常仍可使用；如果连接失败，请留意显示的错误码。",
         ["Child_CredCaptionMicrosoft"] = "OK-Manager — Microsoft 账户登录",
         ["Child_CredMessageMicrosoft"] = "请输入您的 Microsoft 账户密码（非 Windows Hello PIN 码）以登录本地子会话。如果无法登录，请在「Windows 设置 → 账户 → 登录选项」中关闭「仅允许对此设备上的 Microsoft 账户使用 Windows Hello 登录」，然后注销并使用 Microsoft 账户密码重新登录一次。",
         ["Child_CredCaptionAzureAd"] = "OK-Manager — 工作或学校账户登录",

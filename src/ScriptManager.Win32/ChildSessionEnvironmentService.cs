@@ -27,40 +27,59 @@ public sealed class ChildSessionEnvironmentService
         var (productName, editionId, currentBuild) = ReadRegistryOsInfo();
         var productType = TryGetProductType(osVersion);
 
-        var supported = EvaluateSystemSupport(
-            is64Bit,
-            osVersion,
-            allowRemoteConnections,
-            editionId,
-            productType);
+        var supported = EvaluateSystemSupport(is64Bit, osVersion, HasChildSessionApi());
+        var isHome = IsHomeEdition(allowRemoteConnections, editionId, productType);
 
         var displayName = FormatOsDisplayName(productName, editionId, currentBuild, osVersion, is64Bit);
-        return new ChildSessionSystemSupport(supported, displayName, editionId);
+        return new ChildSessionSystemSupport(supported, displayName, editionId, isHome);
     }
 
-    public static bool EvaluateSystemSupport(
-        bool is64Bit,
-        Version osVersion,
-        bool? allowRemoteConnectionsPolicy,
-        string? editionId,
-        uint? productType)
+    /// <summary>
+    /// Whether the Child Session can be tried at all: 64-bit Windows 8 or later that exports the
+    /// Child Session API. The Windows edition is not a requirement: Home cannot host Remote Desktop
+    /// for other PCs, but the loopback Child Session (WTSEnableChildSessions + the RDP ActiveX
+    /// client's ConnectToChildSession) is reported to work there, as in BetterGI and Bunshin. Whether
+    /// it really works shows in the connection result.
+    /// </summary>
+    public static bool EvaluateSystemSupport(bool is64Bit, Version osVersion, bool hasChildSessionApi)
+        => is64Bit && osVersion >= MinimumSupportedOsVersion && hasChildSessionApi;
+
+    /// <summary>
+    /// True on editions that cannot host Remote Desktop (Home, S mode, Starter). Only used for a
+    /// diagnostic note, never to block the Child Session.
+    /// </summary>
+    public static bool IsHomeEdition(bool? allowRemoteConnectionsPolicy, string? editionId, uint? productType)
     {
-        if (!is64Bit)
-            return false;
-
-        if (osVersion < MinimumSupportedOsVersion)
-            return false;
-
         if (allowRemoteConnectionsPolicy.HasValue)
-            return allowRemoteConnectionsPolicy.Value;
+            return !allowRemoteConnectionsPolicy.Value;
 
         if (productType.HasValue && IsUnsupportedProductType(productType.Value))
-            return false;
+            return true;
 
-        if (!string.IsNullOrWhiteSpace(editionId) && IsUnsupportedEditionId(editionId))
-            return false;
+        return !string.IsNullOrWhiteSpace(editionId) && IsUnsupportedEditionId(editionId);
+    }
 
-        return true;
+    private static bool HasChildSessionApi()
+    {
+        try
+        {
+            if (!NativeLibrary.TryLoad("wtsapi32.dll", out var handle))
+                return false;
+            try
+            {
+                return NativeLibrary.TryGetExport(handle, "WTSEnableChildSessions", out _)
+                    && NativeLibrary.TryGetExport(handle, "WTSGetChildSessionId", out _);
+            }
+            finally
+            {
+                NativeLibrary.Free(handle);
+            }
+        }
+        catch
+        {
+            // Let the connection attempt report the real error.
+            return true;
+        }
     }
 
     private static bool IsUnsupportedEditionId(string editionId)
@@ -239,6 +258,9 @@ public sealed class ChildSessionEnvironmentService
         {
             diagnostics.Add("Windows 子会话所有前置检查均已通过。");
         }
+
+        if (is64Bit && systemSupport.IsSupported && systemSupport.IsHomeEdition)
+            diagnostics.Add(Loc.Format("Child_DiagHomeEdition", systemSupport.OsDisplayName));
 
         return new ChildSessionEnvironmentStatus
         {

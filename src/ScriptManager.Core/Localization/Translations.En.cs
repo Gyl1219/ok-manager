@@ -293,8 +293,9 @@ internal static partial class Translations
         ["Child_ResMatchPrimary"] = "Match Primary Monitor",
         ["Child_SystemUnsupportedShort"] = "Unsupported",
         ["Child_UnsupportedAlertTitle"] = "System Upgrade Required",
-        ["Child_UnsupportedAlertMessage"] = "Your current system ({0}) does not support Windows Child Sessions. Please upgrade to 64-bit Windows 10/11 Pro, Enterprise, or Education to use Child Session.",
-        ["Child_DiagSystemUnsupported"] = "Current system ({0}) does not support Windows Child Sessions. Upgrade to 64-bit Windows Pro, Enterprise, or Education.",
+        ["Child_UnsupportedAlertMessage"] = "Your current system ({0}) does not support Windows Child Sessions. The Child Session needs 64-bit Windows 10 or 11.",
+        ["Child_DiagSystemUnsupported"] = "Current system ({0}) does not support Windows Child Sessions. It needs 64-bit Windows 10 or 11.",
+        ["Child_DiagHomeEdition"] = "{0} is a Home edition. Windows Home cannot host Remote Desktop for other PCs, but the local Child Session usually still works. If connecting fails, note the error code shown.",
         ["Child_CredCaptionMicrosoft"] = "OK-Manager — Microsoft Account Sign-In",
         ["Child_CredMessageMicrosoft"] = "Enter your Microsoft account password (not Windows Hello PIN) to sign in to the local Child Session. If it does not work, turn off \"Only allow Windows Hello sign-in for Microsoft accounts\" in Windows Settings -> Accounts -> Sign-in options, then sign out and sign back in once with your Microsoft account password.",
         ["Child_CredCaptionAzureAd"] = "OK-Manager — Work or School Account Sign-In",

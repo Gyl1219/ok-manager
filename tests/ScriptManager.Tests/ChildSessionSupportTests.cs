@@ -25,50 +25,39 @@ public sealed class ChildSessionSupportTests
         Assert.False(ChildSessionProcessLauncher.IsUserAccountSid(null));
     }
 
+    private static readonly Version Win11 = new(10, 0, 22631);
+
     [Fact]
     public void EvaluateSystemSupport_Rejects32BitWindows()
     {
-        var supported = ChildSessionEnvironmentService.EvaluateSystemSupport(
-            is64Bit: false,
-            osVersion: new Version(10, 0, 22631),
-            allowRemoteConnectionsPolicy: true,
-            editionId: "Professional",
-            productType: 0x30);
-
-        Assert.False(supported);
+        Assert.False(ChildSessionEnvironmentService.EvaluateSystemSupport(is64Bit: false, Win11, hasChildSessionApi: true));
     }
 
     [Fact]
     public void EvaluateSystemSupport_RejectsWindows7AndOlder()
     {
-        var supported = ChildSessionEnvironmentService.EvaluateSystemSupport(
-            is64Bit: true,
-            osVersion: new Version(6, 1, 7601),
-            allowRemoteConnectionsPolicy: true,
-            editionId: "Professional",
-            productType: 0x30);
-
-        Assert.False(supported);
+        Assert.False(ChildSessionEnvironmentService.EvaluateSystemSupport(is64Bit: true, new Version(6, 1, 7601), hasChildSessionApi: true));
     }
 
     [Fact]
-    public void EvaluateSystemSupport_UsesRemoteConnectionsPolicyWhenAvailable()
+    public void EvaluateSystemSupport_RequiresChildSessionApi()
     {
-        var win11 = new Version(10, 0, 22631);
+        Assert.False(ChildSessionEnvironmentService.EvaluateSystemSupport(is64Bit: true, Win11, hasChildSessionApi: false));
+        Assert.True(ChildSessionEnvironmentService.EvaluateSystemSupport(is64Bit: true, Win11, hasChildSessionApi: true));
+    }
 
-        Assert.False(ChildSessionEnvironmentService.EvaluateSystemSupport(
-            is64Bit: true,
-            osVersion: win11,
-            allowRemoteConnectionsPolicy: false,
-            editionId: "Core",
-            productType: 0x65));
+    [Fact]
+    public void CheckSystemSupport_AllowsThisMachine()
+    {
+        // The test machine is 64-bit Windows 10/11 with the Child Session API, whatever its edition.
+        Assert.True(ChildSessionEnvironmentService.CheckSystemSupport().IsSupported);
+    }
 
-        Assert.True(ChildSessionEnvironmentService.EvaluateSystemSupport(
-            is64Bit: true,
-            osVersion: win11,
-            allowRemoteConnectionsPolicy: true,
-            editionId: "Professional",
-            productType: 0x30));
+    [Fact]
+    public void IsHomeEdition_UsesRemoteConnectionsPolicyWhenAvailable()
+    {
+        Assert.True(ChildSessionEnvironmentService.IsHomeEdition(false, "Professional", 0x30));
+        Assert.False(ChildSessionEnvironmentService.IsHomeEdition(true, "Core", 0x65));
     }
 
     [Theory]
@@ -79,24 +68,10 @@ public sealed class ChildSessionSupportTests
     [InlineData("Cloud", 0xB2u)]
     [InlineData("HomePremium", 0x03u)]
     [InlineData("Starter", 0x0Bu)]
-    public void EvaluateSystemSupport_FallbackRejectsHomeAndCoreEditions(string editionId, uint productType)
+    public void IsHomeEdition_FallbackDetectsHomeAndCoreEditions(string editionId, uint productType)
     {
-        var win11 = new Version(10, 0, 22631);
-
-        Assert.False(ChildSessionEnvironmentService.EvaluateSystemSupport(
-            is64Bit: true,
-            osVersion: win11,
-            allowRemoteConnectionsPolicy: null,
-            editionId: editionId,
-            productType: productType));
-
-        // Even if productType is unavailable, EditionID fallback still rejects Home/Core.
-        Assert.False(ChildSessionEnvironmentService.EvaluateSystemSupport(
-            is64Bit: true,
-            osVersion: win11,
-            allowRemoteConnectionsPolicy: null,
-            editionId: editionId,
-            productType: null));
+        Assert.True(ChildSessionEnvironmentService.IsHomeEdition(null, editionId, productType));
+        Assert.True(ChildSessionEnvironmentService.IsHomeEdition(null, editionId, null));
     }
 
     [Theory]
@@ -105,16 +80,10 @@ public sealed class ChildSessionSupportTests
     [InlineData("Education", 0x79u)]
     [InlineData("ProfessionalWorkstation", 0xA1u)]
     [InlineData("ServerStandard", 0x07u)]
-    public void EvaluateSystemSupport_FallbackAllowsProEnterpriseEducationServer(string editionId, uint productType)
+    public void IsHomeEdition_FallbackIgnoresProEnterpriseEducationServer(string editionId, uint productType)
     {
-        var win11 = new Version(10, 0, 22631);
-
-        Assert.True(ChildSessionEnvironmentService.EvaluateSystemSupport(
-            is64Bit: true,
-            osVersion: win11,
-            allowRemoteConnectionsPolicy: null,
-            editionId: editionId,
-            productType: productType));
+        Assert.False(ChildSessionEnvironmentService.IsHomeEdition(null, editionId, productType));
+        Assert.False(ChildSessionEnvironmentService.IsHomeEdition(null, editionId, null));
     }
 
     [Fact]
