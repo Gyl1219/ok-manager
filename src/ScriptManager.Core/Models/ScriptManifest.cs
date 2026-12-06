@@ -210,6 +210,20 @@ public sealed class ScriptManifest
     public string? QueueArguments { get; set; }
 
     /// <summary>
+    /// Optional regular expression for projects whose scheduler never exits on its own (such as Alas-based
+    /// ones that wait for the next due task). When a line of the queue run's output matches, the queue
+    /// stops the program and counts the run as finished successfully.
+    /// </summary>
+    public string? QueueCompletionPattern { get; set; }
+
+    /// <summary>
+    /// The completion pattern in effect for this run: <see cref="QueueCompletionPattern"/> on the manifest
+    /// built by <c>ManifestService.CreateQueueRunManifest</c>, null otherwise (e.g. the Start button).
+    /// </summary>
+    [JsonIgnore]
+    public string? CompletionLogPattern { get; set; }
+
+    /// <summary>
     /// The game window to screenshot for run reports, e.g. { "process": "StarRail.exe" }. Null when the
     /// game has no fixed window (only the project's own window is captured then).
     /// </summary>

@@ -1,0 +1,49 @@
+{
+  "id": "nkas",
+  "name": "NKAS（胜利女神：NIKKE 自动日常）",
+  "description": "胜利女神：NIKKE 自动日常脚本（不支持国服），支持 PC 客户端与安卓真机 / ARM 模拟器。点击启动打开图形界面配置任务与调度，队列中运行 nkas 实例所有到期的任务，全部完成后自动结束。",
+  "nameI18n": {
+    "en": "NKAS (NIKKEAutoScript)",
+    "zh-Hant": "NKAS（勝利女神：NIKKE 自動日常）"
+  },
+  "descriptionI18n": {
+    "en": "GODDESS OF VICTORY: NIKKE auto-daily script (CN server not supported) for the PC client and Android devices / ARM emulators. Start opens the GUI to configure tasks and scheduling; queue runs every due task of the nkas instance and ends once they are all done.",
+    "zh-Hant": "勝利女神：NIKKE 自動日常腳本（不支援國服），支援 PC 用戶端與安卓真機 / ARM 模擬器。點擊啟動開啟圖形介面設定任務與排程，佇列中執行 nkas 實例所有到期的任務，全部完成後自動結束。"
+  },
+  "category": "游戏自动化",
+  "icon": "icons/nkas.png",
+  "homepageUrl": "https://github.com/megumiss/NIKKEAutoScript",
+  "sources": [
+    {
+      "type": "MirrorChyan",
+      "resourceId": "NIKKEAutoScript",
+      "channel": "stable",
+      "os": "win",
+      "packageExtension": ".7z",
+      "installerType": "Archive",
+      "stripTopLevelDirectory": true
+    },
+    {
+      "type": "GitHubRelease",
+      "repo": "megumiss/NIKKEAutoScript",
+      "assetPattern": "NKAS_v*_full-cn.7z|NKAS_v*.7z",
+      "includePrereleases": false,
+      "installerType": "Archive",
+      "stripTopLevelDirectory": true
+    }
+  ],
+  "installDirectory": "installed/nkas",
+  "executable": "nkas.exe",
+  "arguments": "",
+  "queueExecutable": "toolkit/python.exe",
+  "queueArguments": "-u main.py",
+  "queueCompletionPattern": "Wait until \\d{4}-\\d{2}-\\d{2}",
+  "workingDirectory": ".",
+  "outputEncoding": "utf-8",
+  "gameWindow": {
+    "process": "nikke.exe"
+  },
+  "requiresAdmin": false,
+  "supportsChildSession": false,
+  "defaultSessionMode": "MainDesktop"
+}

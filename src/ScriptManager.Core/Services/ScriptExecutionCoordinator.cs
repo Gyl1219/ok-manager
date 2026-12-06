@@ -47,6 +47,7 @@ public sealed class ScriptExecutionCoordinator
         }
 
         var monitor = StartMonitor(manifest, mode, argumentsOverride);
+        using var completion = CompletionWatcher.TryStart(manifest, runner, _logs);
         ScriptRunResult result;
         try
         {
@@ -58,7 +59,76 @@ public sealed class ScriptExecutionCoordinator
             throw;
         }
 
+        if (completion is { Matched: true } && result.WasCancelled && !cancellationToken.IsCancellationRequested)
+        {
+            _logs.LogInfo(manifest.Id, "已按完成标志结束脚本，本次运行视为成功。", "调度器");
+            result = result with { ExitCode = 0, WasCancelled = false, ErrorMessage = null };
+        }
+
         return monitor is null ? result : FinishMonitor(monitor, manifest, result);
+    }
+
+    /// <summary>
+    /// Stops a run once its output matches <see cref="ScriptManifest.CompletionLogPattern"/>, for programs
+    /// that keep running after their work is done.
+    /// </summary>
+    private sealed class CompletionWatcher : IDisposable
+    {
+        private readonly ScriptManifest _manifest;
+        private readonly IScriptSessionRunner _runner;
+        private readonly LogHubService _logs;
+        private readonly System.Text.RegularExpressions.Regex _pattern;
+        private int _matched;
+
+        private CompletionWatcher(ScriptManifest manifest, IScriptSessionRunner runner, LogHubService logs, System.Text.RegularExpressions.Regex pattern)
+        {
+            _manifest = manifest;
+            _runner = runner;
+            _logs = logs;
+            _pattern = pattern;
+            _logs.EntryLogged += OnEntry;
+        }
+
+        public bool Matched => Volatile.Read(ref _matched) == 1;
+
+        public static CompletionWatcher? TryStart(ScriptManifest manifest, IScriptSessionRunner runner, LogHubService logs)
+        {
+            if (string.IsNullOrWhiteSpace(manifest.CompletionLogPattern)) return null;
+            try
+            {
+                var regex = new System.Text.RegularExpressions.Regex(
+                    manifest.CompletionLogPattern,
+                    System.Text.RegularExpressions.RegexOptions.CultureInvariant,
+                    TimeSpan.FromSeconds(1));
+                return new CompletionWatcher(manifest, runner, logs, regex);
+            }
+            catch (ArgumentException ex)
+            {
+                logs.LogWarning(manifest.Id, $"完成标志「{manifest.CompletionLogPattern}」不是有效的正则表达式：{ex.Message}", "调度器");
+                return null;
+            }
+        }
+
+        private void OnEntry(LogEntry entry)
+        {
+            if (Matched || entry.Level is not (LogLevelKind.StdOut or LogLevelKind.StdErr) ||
+                !string.Equals(entry.ScriptId, _manifest.Id, StringComparison.OrdinalIgnoreCase))
+                return;
+
+            bool isMatch;
+            try { isMatch = _pattern.IsMatch(entry.Message); }
+            catch (System.Text.RegularExpressions.RegexMatchTimeoutException) { return; }
+            if (!isMatch || Interlocked.Exchange(ref _matched, 1) == 1) return;
+
+            _logs.LogInfo(_manifest.Id, "检测到完成标志，所有到期任务已执行完毕，正在结束脚本...", "调度器");
+            _ = Task.Run(async () =>
+            {
+                try { await _runner.StopAsync(_manifest.Id).ConfigureAwait(false); }
+                catch (Exception ex) { _logs.LogWarning(_manifest.Id, $"结束脚本失败: {ex.Message}", "调度器"); }
+            });
+        }
+
+        public void Dispose() => _logs.EntryLogged -= OnEntry;
     }
 
     private RunMonitor? StartMonitor(ScriptManifest manifest, ExecutionSessionMode mode, string? argumentsOverride)

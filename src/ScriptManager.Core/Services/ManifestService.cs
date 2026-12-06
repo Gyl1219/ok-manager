@@ -189,16 +189,20 @@ public sealed class ManifestService
     /// <summary>
     /// The manifest the queue runs when no ok-script task is chosen: <paramref name="manifest"/> with its
     /// <see cref="ScriptManifest.QueueExecutable"/> / <see cref="ScriptManifest.QueueArguments"/> applied,
-    /// or <paramref name="manifest"/> itself when it sets neither.
+    /// and <see cref="ScriptManifest.QueueCompletionPattern"/> in effect, or <paramref name="manifest"/>
+    /// itself when it sets none of them.
     /// </summary>
     public static ScriptManifest CreateQueueRunManifest(ScriptManifest manifest)
     {
-        if (string.IsNullOrWhiteSpace(manifest.QueueExecutable) && manifest.QueueArguments is null)
+        if (string.IsNullOrWhiteSpace(manifest.QueueExecutable) && manifest.QueueArguments is null &&
+            string.IsNullOrWhiteSpace(manifest.QueueCompletionPattern))
             return manifest;
 
         var copy = JsonSerializer.Deserialize<ScriptManifest>(
             JsonSerializer.Serialize(manifest, JsonOptions), JsonOptions)!;
         copy.ManifestPath = manifest.ManifestPath;
+        if (!string.IsNullOrWhiteSpace(manifest.QueueCompletionPattern))
+            copy.CompletionLogPattern = manifest.QueueCompletionPattern;
         if (!string.IsNullOrWhiteSpace(manifest.QueueExecutable))
         {
             copy.Executable = manifest.QueueExecutable;

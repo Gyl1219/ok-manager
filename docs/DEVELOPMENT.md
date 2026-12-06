@@ -6,7 +6,7 @@
 
 ## 核心特性
 
-- **声明式脚本配置（`scripts/*.json`）**：通过 JSON 配置脚本仓库来源（GitHub Releases 或直链）、资源匹配规则（`.zip` / `.7z` / `.exe` / `.msi`）、安装目录、启动参数、管理员权限及子会话支持情况；内置项目配置均位于该目录；仅 ok-script 项目（`"isOkScript": true`）可从本地 Git Clone 源码添加，`queueExecutable` / `queueArguments` 可为队列指定单独的命令行程序。
+- **声明式脚本配置（`scripts/*.json`）**：通过 JSON 配置脚本仓库来源（GitHub Releases 或直链）、资源匹配规则（`.zip` / `.7z` / `.exe` / `.msi`）、安装目录、启动参数、管理员权限及子会话支持情况；内置项目配置均位于该目录；仅 ok-script 项目（`"isOkScript": true`）可从本地 Git Clone 源码添加，`queueExecutable` / `queueArguments` 可为队列指定单独的命令行程序；不会自行退出的调度器（如 NKAS）可用 `queueCompletionPattern` 指定完成标志正则，队列运行的输出匹配后即结束程序并视为成功。
 - **安装与更新管理**：对接 GitHub Releases API 自动检测最新版本，支持带进度的流式下载、`.zip`/`.7z` 自动解压（支持防路径穿越与单层目录展平）以及 Inno Setup / NSIS / MSI 静默安装。
 - **运行报告**：运行时按设置的间隔截取项目自身窗口（无界面运行时跳过）与 `gameWindow` 指定的游戏窗口（主桌面由 OK-Manager 截取，子会话由代理在会话内截取），检测画面长时间无变化、日志长时间无输出与报错，结束后在 `logs/reports/<项目>-<时间>/report.html` 生成报告；平稳时段的截图会被精简，卡住与报错前后的截图全部保留，每个项目保留最近 20 份。
 - **执行引擎与任务队列**：支持单脚本运行与顺序队列执行，内置实时日志流与按天本地日志持久化；所有子进程均绑定 Windows Job Object（`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`），停止时彻底清理整个进程树。

@@ -31,6 +31,8 @@
 | <img src="scripts/icons/m7a.webp" width="40" alt=""> | 崩坏：星穹铁道 | [三月七小助手](https://github.com/moesnow/March7thAssistant) |
 | <img src="scripts/icons/zzz-od.png" width="40" alt=""> | 绝区零 | [绝区零一条龙](https://github.com/OneDragon-Anything/ZenlessZoneZero-OneDragon) |
 | <img src="scripts/icons/maa.png" width="40" alt=""> | 明日方舟 | [MAA](https://github.com/MaaAssistantArknights/MaaAssistantArknights) |
+| <img src="scripts/icons/m9a.png" width="40" alt=""> | 重返未来：1999 | [M9A](https://github.com/MAA1999/M9A) |
+| <img src="scripts/icons/nkas.png" width="40" alt=""> | 胜利女神：NIKKE | [NIKKEAutoScript](https://github.com/megumiss/NIKKEAutoScript) |
 | <img src="scripts/icons/ok-end-field.png" width="40" alt=""> | 明日方舟：终末地 | [OK-EndField](https://github.com/AliceJump/ok-end-field) |
 | <img src="scripts/icons/ok-nte.png" width="40" alt=""> | 异环 | [OK-NTE](https://github.com/BnanZ0/ok-nte) |
 | <img src="scripts/icons/ok-duet-night-abyss.png" width="40" alt=""> | 二重螺旋 | [OK-DNA](https://github.com/BnanZ0/ok-duet-night-abyss) |
@@ -41,7 +43,7 @@
 | <img src="scripts/icons/ok-star-resonance.png" width="40" alt=""> | 星痕共鸣 | [OK-Star-Resonance](https://github.com/Sanheiii/ok-star-resonance) |
 | <img src="scripts/icons/ok-onmyoji.png" width="40" alt=""> | 阴阳师 | [OK-Onmyoji](https://github.com/YunLiuZ/ok-Onmyoji) |
 
-除 MAA 使用模拟器外，其余项目都支持在子会话中运行。
+除 MAA、M9A 与 NIKKEAutoScript 外，其余项目都支持在子会话中运行。
 
 ## 下载与安装
 
