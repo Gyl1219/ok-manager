@@ -219,17 +219,21 @@ public sealed class RunReportTests : IDisposable
 
     private sealed class FakeCapturer : IWindowCapturer
     {
-        public int Calls;
+        public int AppCalls;
+        public int GameCalls;
 
         public WindowCaptureResult? CaptureProcessWindow(IReadOnlyCollection<int> processIds, GameWindowSpec? exclude, string jpegPath)
         {
-            Interlocked.Increment(ref Calls);
-            Assert.NotEmpty(processIds);
-            File.WriteAllBytes(jpegPath, new byte[] { 0xFF, 0xD8 });
-            return new WindowCaptureResult("cmd", 640, 360, new byte[FrameFingerprint.Width * FrameFingerprint.Height]);
+            Interlocked.Increment(ref AppCalls);
+            return null;
         }
 
-        public WindowCaptureResult? CaptureMatchingWindow(GameWindowSpec spec, string jpegPath) => null;
+        public WindowCaptureResult? CaptureMatchingWindow(GameWindowSpec spec, string jpegPath)
+        {
+            Interlocked.Increment(ref GameCalls);
+            File.WriteAllBytes(jpegPath, new byte[] { 0xFF, 0xD8 });
+            return new WindowCaptureResult("Game", 1280, 720, new byte[FrameFingerprint.Width * FrameFingerprint.Height]);
+        }
     }
 
     [Fact]
@@ -245,7 +249,8 @@ public sealed class RunReportTests : IDisposable
             Name = "Demo",
             InstallDirectory = Environment.SystemDirectory,
             Executable = "cmd.exe",
-            Arguments = "/c echo started & ping -n 7 127.0.0.1 >nul & echo ERROR something broke & exit /b 2"
+            Arguments = "/c echo started & ping -n 7 127.0.0.1 >nul & echo ERROR something broke & exit /b 2",
+            GameWindow = new GameWindowSpec { Process = "Game.exe" }
         };
 
         var result = await coordinator.RunAsync(manifest, ExecutionSessionMode.MainDesktop);
@@ -253,10 +258,12 @@ public sealed class RunReportTests : IDisposable
         Assert.Equal(2, result.ExitCode);
         Assert.NotNull(result.ReportPath);
         Assert.True(File.Exists(result.ReportPath));
-        Assert.True(capturer.Calls >= 2, $"captured {capturer.Calls} times");
+        Assert.Equal(0, capturer.AppCalls);
+        Assert.True(capturer.GameCalls >= 2, $"captured {capturer.GameCalls} times");
         var html = await File.ReadAllTextAsync(result.ReportPath!);
         Assert.Contains("ERROR something broke", html);
-        Assert.Contains("-app.jpg", html);
+        Assert.Contains("-game.jpg", html);
+        Assert.DoesNotContain("-app.jpg", html);
     }
 
     [Fact]

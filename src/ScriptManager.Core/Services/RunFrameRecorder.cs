@@ -48,7 +48,7 @@ public static class FrameFingerprint
 }
 
 /// <summary>
-/// Screenshots a running project's own window and its game window every <see cref="RunCapture.Interval"/>
+/// Screenshots a running project's game window every <see cref="RunCapture.Interval"/>
 /// (and on request) into the run's frames folder. Runs where the project runs: the main desktop runner, or
 /// the agent inside the child session.
 /// </summary>
@@ -59,14 +59,12 @@ public sealed class RunFrameRecorder : IAsyncDisposable
 
     private readonly IWindowCapturer _capturer;
     private readonly RunCapture _capture;
-    private readonly Func<IReadOnlyCollection<int>> _processIds;
     private readonly Action<string>? _warn;
     private readonly CancellationTokenSource _cts = new();
     private readonly SemaphoreSlim _captureLock = new(1, 1);
     private readonly SemaphoreSlim _wake = new(0, int.MaxValue);
     private Task? _loop;
     private int _sequence;
-    private byte[]? _lastApp;
     private byte[]? _lastGame;
     private DateTimeOffset _lastCaptureAt = DateTimeOffset.MinValue;
     private bool _warnedFailure;
@@ -75,7 +73,7 @@ public sealed class RunFrameRecorder : IAsyncDisposable
     {
         _capturer = capturer;
         _capture = capture;
-        _processIds = processIds;
+        _ = processIds;
         _warn = warn;
     }
 
@@ -114,23 +112,19 @@ public sealed class RunFrameRecorder : IAsyncDisposable
         }
     }
 
-    /// <summary>Takes one app frame and one game frame now (each skipped when its window is not open).</summary>
+    /// <summary>Takes one game frame now (skipped when no game window spec is configured or the window is not open).</summary>
     public async Task CaptureOnceAsync(CancellationToken ct = default)
     {
         await _captureLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             _lastCaptureAt = DateTimeOffset.Now;
-            var sequence = ++_sequence;
             var game = _capture.GameWindow is { IsEmpty: false } spec ? spec : null;
+            if (game is null) return;
 
-            Capture(sequence, RunFrameKinds.App, ref _lastApp,
-                path => _capturer.CaptureProcessWindow(_processIds(), game, path));
-            if (game is not null)
-            {
-                Capture(sequence, RunFrameKinds.Game, ref _lastGame,
-                    path => _capturer.CaptureMatchingWindow(game, path));
-            }
+            var sequence = ++_sequence;
+            Capture(sequence, RunFrameKinds.Game, ref _lastGame,
+                path => _capturer.CaptureMatchingWindow(game, path));
         }
         finally
         {

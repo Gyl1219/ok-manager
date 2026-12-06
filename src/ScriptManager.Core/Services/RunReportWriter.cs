@@ -86,7 +86,7 @@ public static class RunReportWriter
         // ---- timeline ----
         if (ticks.Count > 0)
         {
-            sb.Append("<section><h2>画面时间线</h2><p class=\"muted\">定时截取程序窗口与游戏窗口；平稳时段只保留部分截图，卡住与报错前后的截图全部保留，标黄的是问题时段。</p><div class=\"timeline\">");
+            sb.Append("<section><h2>画面时间线</h2><p class=\"muted\">定时截取游戏窗口；平稳时段只保留部分截图，卡住与报错前后的截图全部保留，标黄的是问题时段。</p><div class=\"timeline\">");
             foreach (var t in ticks) AppendTick(sb, t, compact: false, flagged: report.Issues.Any(i => InIssue(t, i)));
             sb.Append("</div></section>");
         }
