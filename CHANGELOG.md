@@ -3,6 +3,13 @@
 Each release has a `## vX.Y.Z (YYYY-MM-DD)` section. The release workflow copies the section of the
 tagged version into the GitHub release notes, and OK-Manager shows it as the update notes.
 
+## v0.1.22 (2026-12-06)
+- Added a Scheduling tab: run the queue every day at a set time, and wake the PC from sleep or hibernation shortly before it (the page checks Windows' "Allow wake timers" setting and can turn it on).
+- After the queue finishes, the PC can sleep, hibernate or shut down after a countdown you can cancel; this can be limited to automatic runs. The old "Shutdown PC after all tasks done" setting carries over as Shut down.
+- The PC is kept awake while the queue runs.
+- Start with Windows and the queue's auto-run options moved to the Scheduling tab.
+- The project page now puts the queue first: a large Start Queue button at the top. Starting a single project is now a smaller "Run now" button, and Run report and Uninstall moved to the "⋯" menu.
+
 ## v0.1.21 (2026-12-06)
 - Added a Notifications tab: after a queue run (and optionally a single-project run), OK-Manager sends a summary to Windows notifications, email (SMTP, with QQ and 163 presets), Server酱, PushPlus, WeCom, DingTalk, Feishu, Bark, Discord or a custom webhook. You can limit it to runs with problems or failures, and test each channel.
 - Email and Discord also attach each project's run report as an HTML file with its screenshots.
