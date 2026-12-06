@@ -69,7 +69,7 @@
             </StackPanel>
 
             <!-- 项目列表卡片 -->
-            <ScrollViewer IsVisible="{Binding HasProjects}" Padding="0,0,14,0">
+            <ScrollViewer Classes="project-list" Classes.loading="{Binding IsLoading}" IsVisible="{Binding HasProjects}" Padding="0,0,14,0">
                 <!-- 拖动卡片可调整顺序（队列也按此顺序执行），见 ScriptsView.axaml.cs -->
                 <ItemsControl x:Name="ProjectList" ItemsSource="{Binding Scripts}">
                     <ItemsControl.ItemTemplate>

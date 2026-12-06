@@ -45,8 +45,10 @@ if (-not $SkipTests) {
 }
 
 # App and agent are both self-contained and share one folder, so the .NET runtime ships only once.
+# ReadyToRun precompiles the app and Avalonia, so starting up and laying out the first page does not wait
+# for the JIT (about half the UI-thread time at startup).
 $common = @('-c', 'Release', '-r', 'win-x64', '--self-contained', 'true', "-p:Version=$Version",
-            '-p:DebugType=none', '-o', $publishDir, '-nologo', '-v', 'minimal')
+            '-p:PublishReadyToRun=true', '-p:DebugType=none', '-o', $publishDir, '-nologo', '-v', 'minimal')
 Invoke-Checked 'dotnet' (@('publish', (Join-Path $repo 'src\ScriptManager.App\ScriptManager.App.csproj')) + $common)
 Invoke-Checked 'dotnet' (@('publish', (Join-Path $repo 'src\ScriptManager.Agent\ScriptManager.Agent.csproj')) + $common)
 

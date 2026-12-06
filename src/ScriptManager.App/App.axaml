@@ -56,6 +56,18 @@
             <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
         </Style>
 
+        <!-- 项目列表加载完成后淡入，而不是一下子弹出 -->
+        <Style Selector="ScrollViewer.project-list">
+            <Setter Property="Transitions">
+                <Transitions>
+                    <DoubleTransition Property="Opacity" Duration="0:0:0.25" Easing="CubicEaseOut" />
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="ScrollViewer.project-list.loading">
+            <Setter Property="Opacity" Value="0" />
+        </Style>
+
         <!-- 拖动调整顺序 -->
         <Style Selector="Border.card.project.dragging">
             <!-- Card brushes are translucent; a lifted card must hide the cards it passes over, right away
