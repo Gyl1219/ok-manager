@@ -303,6 +303,7 @@ internal static partial class Translations
         ["Child_CredMessageAzureAd"] = "請輸入您的公司或學校帳戶密碼（非 Windows Hello PIN 碼）以登入本機子工作階段。",
         ["Child_CredCaptionLocal"] = "OK-Manager — 本機帳戶登入",
         ["Child_CredMessageLocal"] = "請輸入您的本機 Windows 帳戶密碼（非 Windows Hello PIN 碼）以登入本機子工作階段。",
+        ["Child_BlankPasswordBlocked"] = "您的 Windows 帳戶沒有設定密碼。Windows 僅允許無密碼帳戶在本機主控台登入，因此無法啟動子工作階段（本機遠端桌面登入）。請為該帳戶設定密碼（設定 > 帳戶 > 登入選項 > 密碼）後再試一次。",
 
         // Emulator
         ["Emulator_Title"] = "模擬器管理",

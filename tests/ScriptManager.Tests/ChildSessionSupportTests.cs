@@ -197,6 +197,27 @@ public sealed class ChildSessionSupportTests
         Assert.Equal("bob", user);
     }
 
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(0, false)]
+    [InlineData(null, true)]
+    [InlineData("0", true)]
+    public void EvaluateLimitBlankPasswordUseValue_TreatsMissingOrInvalidAsBlocked(object? rawValue, bool expected)
+    {
+        Assert.Equal(expected, RdpChildSessionHost.EvaluateLimitBlankPasswordUseValue(rawValue));
+    }
+
+    [Theory]
+    [InlineData("", true, true)]
+    [InlineData(null, true, true)]
+    [InlineData("", false, false)]
+    [InlineData("secret", true, false)]
+    [InlineData("secret", false, false)]
+    public void ShouldRejectBlankPassword_OnlyWhenBlankAndPolicyBlocks(string? password, bool blocked, bool expected)
+    {
+        Assert.Equal(expected, RdpChildSessionHost.ShouldRejectBlankPassword(password, blocked));
+    }
+
     [Fact]
     public void ResolveCurrentRdpUser_ReturnsNonEmptyUserName()
     {

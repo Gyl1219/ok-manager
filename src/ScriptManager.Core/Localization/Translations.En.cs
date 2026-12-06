@@ -303,6 +303,7 @@ internal static partial class Translations
         ["Child_CredMessageAzureAd"] = "Enter your work or school account password (not Windows Hello PIN) to sign in to the local Child Session.",
         ["Child_CredCaptionLocal"] = "OK-Manager — Local Account Sign-In",
         ["Child_CredMessageLocal"] = "Enter your local Windows account password (not Windows Hello PIN) to sign in to the local Child Session.",
+        ["Child_BlankPasswordBlocked"] = "Your Windows account has no password. Windows only lets passwordless accounts sign in at the physical console, so the Child Session (a local Remote Desktop sign-in) cannot start. Set a password for this account (Settings > Accounts > Sign-in options > Password) and try again.",
 
         // Emulator
         ["Emulator_Title"] = "Emulator Manager",

@@ -303,6 +303,7 @@ internal static partial class Translations
         ["Child_CredMessageAzureAd"] = "请输入您的工作或学校账户密码（非 Windows Hello PIN 码）以登录本地子会话。",
         ["Child_CredCaptionLocal"] = "OK-Manager — 本地账户登录",
         ["Child_CredMessageLocal"] = "请输入您的本地 Windows 账户密码（非 Windows Hello PIN 码）以登录本地子会话。",
+        ["Child_BlankPasswordBlocked"] = "您的 Windows 账户没有设置密码。Windows 仅允许无密码账户在本机控制台登录，因此无法启动子会话（本地远程桌面登录）。请为该账户设置密码（设置 > 账户 > 登录选项 > 密码）后重试。",
 
         // Emulator
         ["Emulator_Title"] = "模拟器管理",

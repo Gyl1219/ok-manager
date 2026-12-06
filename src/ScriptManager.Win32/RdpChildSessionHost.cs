@@ -49,6 +49,13 @@ public sealed class RdpChildSessionHost : IDisposable
 
         if (TryReadSavedLoopbackCredential(out var savedUser, out var savedPass, out var target))
         {
+            if (ShouldRejectBlankPassword(savedPass, IsBlankPasswordRemoteLogonBlocked()))
+            {
+                // A blank password saved while the policy was off no longer works: drop it.
+                TryDeleteGenericCredential(ManagedLoopbackCredentialTarget);
+                throw new InvalidOperationException(Loc.Get("Child_BlankPasswordBlocked"));
+            }
+
             return Task.FromResult<RdpLoopbackCredential?>(
                 new RdpLoopbackCredential(savedUser, savedPass, SaveOnSuccess: false, LoadedFromTarget: target));
         }
@@ -64,6 +71,11 @@ public sealed class RdpChildSessionHost : IDisposable
             if (prompted is null)
             {
                 throw new OperationCanceledException("已取消 Windows 子会话登录。", cancellationToken);
+            }
+
+            if (ShouldRejectBlankPassword(prompted.Value.Password, IsBlankPasswordRemoteLogonBlocked()))
+            {
+                throw new InvalidOperationException(Loc.Get("Child_BlankPasswordBlocked"));
             }
 
             return new RdpLoopbackCredential(
@@ -379,11 +391,42 @@ public sealed class RdpChildSessionHost : IDisposable
     private const string ManagedLoopbackCredentialTarget = "ok-script/child-session/localhost";
     private static readonly string[] SavedLoopbackCredentialTargets = ["TERMSRV/localhost", ManagedLoopbackCredentialTarget];
 
+    /// <summary>
+    /// True when Windows only allows blank-password local accounts to sign in at the console
+    /// (Local Security Policy "Accounts: Limit local account use of blank passwords to console
+    /// logon only", HKLM\SYSTEM\CurrentControlSet\Control\Lsa\LimitBlankPasswordUse). The Child
+    /// Session is a loopback RDP logon, so such accounts are refused while this is on. Windows
+    /// treats a missing value as on.
+    /// </summary>
+    public static bool IsBlankPasswordRemoteLogonBlocked()
+    {
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Lsa");
+            return EvaluateLimitBlankPasswordUseValue(key?.GetValue("LimitBlankPasswordUse"));
+        }
+        catch
+        {
+            return true;
+        }
+    }
+
+    public static bool EvaluateLimitBlankPasswordUseValue(object? rawValue) => rawValue switch
+    {
+        int value => value != 0,
+        _ => true
+    };
+
+    public static bool ShouldRejectBlankPassword(string? password, bool blankPasswordRemoteLogonBlocked)
+        => string.IsNullOrEmpty(password) && blankPasswordRemoteLogonBlocked;
+
     private static bool TryReadSavedLoopbackCredential(out string userName, out string password, out string matchedTarget)
     {
         foreach (var target in SavedLoopbackCredentialTargets)
         {
-            if (TryReadGenericCredential(target, out userName, out password))
+            // Only our own entry may hold a blank password (saved for a passwordless account).
+            if (TryReadGenericCredential(target, out userName, out password,
+                    allowEmptyPassword: target == ManagedLoopbackCredentialTarget))
             {
                 matchedTarget = target;
                 return true;
@@ -530,14 +573,16 @@ public sealed class RdpChildSessionHost : IDisposable
 
     private static bool TryWriteGenericCredential(string target, string userName, string password)
     {
-        if (string.IsNullOrWhiteSpace(target) || string.IsNullOrWhiteSpace(userName) || string.IsNullOrEmpty(password))
+        // A blank password is allowed: it is saved for a passwordless local account when
+        // Windows permits blank-password remote logons.
+        if (string.IsNullOrWhiteSpace(target) || string.IsNullOrWhiteSpace(userName) || password is null)
             return false;
 
         const uint CRED_TYPE_GENERIC = 1;
         const uint CRED_PERSIST_LOCAL_MACHINE = 2;
 
         var passwordBytes = System.Text.Encoding.Unicode.GetBytes(password);
-        var blobPtr = Marshal.AllocHGlobal(passwordBytes.Length);
+        var blobPtr = Marshal.AllocHGlobal(Math.Max(passwordBytes.Length, 1));
         try
         {
             Marshal.Copy(passwordBytes, 0, blobPtr, passwordBytes.Length);
@@ -548,7 +593,7 @@ public sealed class RdpChildSessionHost : IDisposable
                 TargetName = target,
                 Comment = "OK-Manager Child Session loopback credential",
                 CredentialBlobSize = (uint)passwordBytes.Length,
-                CredentialBlob = blobPtr,
+                CredentialBlob = passwordBytes.Length > 0 ? blobPtr : IntPtr.Zero,
                 Persist = CRED_PERSIST_LOCAL_MACHINE,
                 AttributeCount = 0,
                 Attributes = IntPtr.Zero,
@@ -572,7 +617,7 @@ public sealed class RdpChildSessionHost : IDisposable
         return CredDeleteW(target, CRED_TYPE_GENERIC, 0);
     }
 
-    private static bool TryReadGenericCredential(string target, out string userName, out string password)
+    private static bool TryReadGenericCredential(string target, out string userName, out string password, bool allowEmptyPassword = false)
     {
         userName = string.Empty;
         password = string.Empty;
@@ -598,7 +643,7 @@ public sealed class RdpChildSessionHost : IDisposable
                         ? System.Text.Encoding.Unicode.GetString(bytes).TrimEnd('\0')
                         : System.Text.Encoding.UTF8.GetString(bytes).TrimEnd('\0');
                 }
-                return !string.IsNullOrWhiteSpace(userName) && !string.IsNullOrEmpty(password);
+                return !string.IsNullOrWhiteSpace(userName) && (allowEmptyPassword || !string.IsNullOrEmpty(password));
             }
             finally
             {
@@ -1013,9 +1058,11 @@ public sealed class RdpChildSessionHost : IDisposable
             rdp.DesktopHeight = height;
             rdp.ColorDepth = 32;
 
-            // Only apply credentials when we have a password (from Credential Manager or the native prompt).
+            // Apply credentials from Credential Manager or the native prompt. The password may be
+            // blank: EnsureLoopbackCredentialAsync only lets one through when Windows allows
+            // blank-password remote logons.
             _activeCredential = null;
-            if (credential is not null && !string.IsNullOrWhiteSpace(credential.UserName) && !string.IsNullOrEmpty(credential.Password))
+            if (credential is not null && !string.IsNullOrWhiteSpace(credential.UserName) && credential.Password is not null)
             {
                 if (TryApplyLoopbackCredential(rdp, credential.UserName, credential.Password, credential.LoadedFromTarget))
                 {
