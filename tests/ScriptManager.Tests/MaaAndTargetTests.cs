@@ -25,6 +25,19 @@ public sealed class MaaAndTargetTests : IDisposable
         catch { }
     }
 
+    [Fact]
+    public void TryReadMaaVersion_ReadsProductVersionOfMaaDll_WithoutBuildMetadata()
+    {
+        Assert.Null(ReleaseResolverService.TryReadMaaVersion(_tempDir));
+
+        // Any assembly stamped with a product version stands in for MAA.dll.
+        var source = typeof(ReleaseResolverService).Assembly.Location;
+        File.Copy(source, Path.Combine(_tempDir, "MAA.dll"));
+        var expected = System.Diagnostics.FileVersionInfo.GetVersionInfo(source).ProductVersion!.Split('+')[0].Trim();
+
+        Assert.Equal(expected, ReleaseResolverService.TryReadMaaVersion(_tempDir));
+    }
+
     private static string FindRepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

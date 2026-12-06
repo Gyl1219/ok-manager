@@ -41,6 +41,9 @@ public sealed class ReleaseResolverService
     /// </summary>
     public string? TryReadLocalInstalledVersion(ScriptManifest manifest)
     {
+        if (manifest.AppAdapter == ScriptAppAdapter.Maa)
+            return TryReadMaaVersion(_paths.ResolveInstallDirectory(manifest));
+
         var app = FindIncrementalApp(manifest);
         if (app is null) return null;
         try
@@ -52,6 +55,37 @@ public sealed class ReleaseResolverService
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// The version of an MAA install as its own files report it. MAA updates itself, so the version
+    /// recorded when OK-Manager installed it goes stale. MAA.dll (the WPF GUI assembly) carries the
+    /// full release tag as its product version; MAA.exe is a native stub with only the numeric part.
+    /// </summary>
+    public static string? TryReadMaaVersion(string installDir)
+    {
+        foreach (var file in new[] { "MAA.dll", "MAA.exe" })
+        {
+            var path = Path.Combine(installDir, file);
+            if (!File.Exists(path)) continue;
+            try
+            {
+                var version = System.Diagnostics.FileVersionInfo.GetVersionInfo(path).ProductVersion;
+                if (string.IsNullOrWhiteSpace(version)) continue;
+                var plus = version.IndexOf('+');
+                if (plus >= 0) version = version[..plus];
+                version = version.Trim();
+                // 0.0.1 is the placeholder of a local, untagged build.
+                if (version.Length == 0 || version.TrimStart('v', 'V') == "0.0.1") continue;
+                return version;
+            }
+            catch
+            {
+                // Unreadable version resource: try the next file.
+            }
+        }
+
+        return null;
     }
 
     /// <summary>

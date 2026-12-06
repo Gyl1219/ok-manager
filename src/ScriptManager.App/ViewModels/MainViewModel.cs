@@ -435,8 +435,11 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
         try
         {
-            if (string.IsNullOrWhiteSpace(item.InstalledVersion) &&
-                _releaseService.TryReadLocalInstalledVersion(item.Manifest) is { } localVersion)
+            // Prefer the version on disk: apps such as MAA update themselves, which leaves the
+            // version recorded at install time stale and would offer an update already applied.
+            if (item.IsInstalled &&
+                _releaseService.TryReadLocalInstalledVersion(item.Manifest) is { } localVersion &&
+                !string.Equals(localVersion, item.InstalledVersion, StringComparison.Ordinal))
             {
                 item.InstalledVersion = localVersion;
                 await ScriptsVm.SaveScriptStateAsync(item);
