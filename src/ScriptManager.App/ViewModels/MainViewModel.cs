@@ -8,6 +8,7 @@ using ScriptManager.App.Services;
 using ScriptManager.Core.Localization;
 using ScriptManager.Core.Models;
 using ScriptManager.Core.Services;
+using ScriptManager.Core.Services.Notifications;
 using ScriptManager.Core.Services.RunAdapters;
 using ScriptManager.Win32;
 
@@ -35,6 +36,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     private readonly InstalledAppDiscoveryService _appDiscovery;
     private readonly GameDiscoveryService _gameDiscovery;
     private readonly RunHistoryStoreService _runHistoryStore;
+    private readonly NotificationService _notificationService;
     private readonly ScriptRunAdapterRegistry _runAdapters = new();
     private readonly WindowsStartupService _windowsStartupService = new();
     private readonly ChildSessionSystemSupport _childSystemSupport;
@@ -63,6 +65,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     public ChildSessionViewModel ChildSessionVm { get; }
     public EmulatorViewModel EmulatorVm { get; }
     public SettingsViewModel SettingsVm { get; }
+    public NotificationsViewModel NotificationsVm { get; }
 
     public MainViewModel()
     {
@@ -101,6 +104,11 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         EmulatorVm = new EmulatorViewModel(_emulatorManager, msg => StatusBarText = msg);
         _appUpdateService = new AppUpdateService(Paths, _gitHubReleaseService, _mirrorChyanService);
         SettingsVm = new SettingsViewModel(StateStore, AppState, _appUpdateService);
+        _notificationService = new NotificationService(
+            new NotificationSender(systemNotify: SystemToastService.ShowAsync),
+            () => AppState.Notification,
+            _logHub);
+        NotificationsVm = new NotificationsViewModel(StateStore, AppState, _notificationService);
 
         _childController = new ChildSessionController(
             Paths,
@@ -123,6 +131,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
         LogsVm.EnsureScriptFilter("child-session");
         LogsVm.EnsureScriptFilter(EmulatorManagerService.LogScriptId);
+        LogsVm.EnsureScriptFilter(NotificationService.LogScriptId);
 
         _logHub.EntryLogged += entry =>
         {
@@ -152,6 +161,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             LogsVm.RefreshLocalization();
             ChildSessionVm.RefreshLocalization();
             EmulatorVm.RefreshLocalization();
+            NotificationsVm.RefreshLocalization();
             StatusBarText = Loc.Get("Common_Ready");
         }
 
@@ -187,6 +197,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
             AppState.CopyFrom(loadedState);
             SettingsVm.ApplyLoadedState();
+            NotificationsVm.ApplyLoadedState();
             ChildSessionVm.ApplyLoadedState();
             QueueVm.ApplyLoadedState(AppState.QueueAutoRunMode, AppState.ShutdownAfterQueue);
             ScriptsVm.ApplyManifests(manifestResult);
@@ -1214,6 +1225,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             };
             await _runHistoryStore.AddAsync(entry);
             ReportsVm.PrependRun(entry);
+            _ = _notificationService.NotifyRunAsync(entry);
         }
         catch (Exception ex)
         {
@@ -1231,6 +1243,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     [NotifyPropertyChangedFor(nameof(IsChildSessionSelected))]
     [NotifyPropertyChangedFor(nameof(IsEmulatorSelected))]
     [NotifyPropertyChangedFor(nameof(IsSettingsSelected))]
+    [NotifyPropertyChangedFor(nameof(IsNotificationsSelected))]
     private string _activeNavKey = "Scripts";
 
     [ObservableProperty]
@@ -1244,6 +1257,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     public bool IsChildSessionSelected => ActiveNavKey == "ChildSession";
     public bool IsEmulatorSelected => ActiveNavKey == "Emulator";
     public bool IsSettingsSelected => ActiveNavKey == "Settings";
+    public bool IsNotificationsSelected => ActiveNavKey == "Notifications";
 
     [RelayCommand]
     private void SelectScripts()
@@ -1293,6 +1307,13 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         ActiveNavKey = "Emulator";
         CurrentPage = EmulatorVm;
         _ = EmulatorVm.RefreshAsync();
+    }
+
+    [RelayCommand]
+    private void SelectNotifications()
+    {
+        ActiveNavKey = "Notifications";
+        CurrentPage = NotificationsVm;
     }
 
     [RelayCommand]
@@ -1381,6 +1402,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     public async Task ShutdownAsync()
     {
+        await NotificationsVm.SaveNowAsync();
         _queueCts?.Cancel();
         await _coordinator.StopAllAsync();
         await _childController.DisconnectAsync();

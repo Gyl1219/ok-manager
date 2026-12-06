@@ -1,0 +1,181 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ScriptManager.App.ViewModels"
+             xmlns:loc="using:ScriptManager.Core.Localization"
+             x:Class="ScriptManager.App.Views.NotificationsView"
+             x:DataType="vm:NotificationsViewModel">
+
+    <ScrollViewer Padding="24,20">
+        <StackPanel Spacing="16" MaxWidth="760" HorizontalAlignment="Left">
+            <StackPanel Spacing="4">
+                <TextBlock Text="{Binding [Notify_Title], Source={x:Static loc:Loc.Instance}}" Classes="page-title" />
+                <TextBlock Text="{Binding [Notify_Subtitle], Source={x:Static loc:Loc.Instance}}" Classes="muted" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <!-- 何时通知 -->
+            <Border Classes="card">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="{Binding [Notify_WhenTitle], Source={x:Static loc:Loc.Instance}}" Classes="section-title" />
+                    <WrapPanel Orientation="Horizontal">
+                        <CheckBox Margin="0,0,24,0" Content="{Binding [Notify_QueueRuns], Source={x:Static loc:Loc.Instance}}" IsChecked="{Binding NotifyQueueRuns}" />
+                        <CheckBox Content="{Binding [Notify_SingleRuns], Source={x:Static loc:Loc.Instance}}" IsChecked="{Binding NotifySingleRuns}" />
+                    </WrapPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <TextBlock Text="{Binding [Notify_TriggerLabel], Source={x:Static loc:Loc.Instance}}" VerticalAlignment="Center" />
+                        <ComboBox Width="220" ItemsSource="{Binding Triggers}" SelectedItem="{Binding SelectedTrigger}" />
+                    </StackPanel>
+                    <StackPanel Spacing="2">
+                        <CheckBox Content="{Binding [Notify_DetailedReport], Source={x:Static loc:Loc.Instance}}" IsChecked="{Binding SendDetailedReport}" />
+                        <TextBlock Text="{Binding [Notify_DetailedReportDesc], Source={x:Static loc:Loc.Instance}}" Classes="muted" TextWrapping="Wrap" Margin="28,0,0,0" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- 通知渠道 -->
+            <Border Classes="card">
+                <StackPanel Spacing="12">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding [Notify_ChannelsTitle], Source={x:Static loc:Loc.Instance}}" Classes="section-title" />
+                            <TextBlock Text="{Binding [Notify_ChannelsDesc], Source={x:Static loc:Loc.Instance}}" Classes="muted" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <ComboBox Width="190" ItemsSource="{Binding ChannelTypes}" SelectedItem="{Binding SelectedNewType}" />
+                            <Button Classes="accent" Content="{Binding [Notify_AddChannel], Source={x:Static loc:Loc.Instance}}" Command="{Binding AddChannelCommand}" />
+                        </StackPanel>
+                    </Grid>
+
+                    <TextBlock Text="{Binding [Notify_NoChannels], Source={x:Static loc:Loc.Instance}}"
+                               Classes="muted" IsVisible="{Binding HasNoChannels}" />
+
+                    <ItemsControl ItemsSource="{Binding Channels}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:NotificationChannelItemViewModel">
+                                <Border Padding="14,12"
+                                        Margin="0,6,0,0"
+                                        CornerRadius="8"
+                                        BorderThickness="1"
+                                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                                        Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}">
+                                    <StackPanel Spacing="10">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                                            <CheckBox IsChecked="{Binding Enabled}" VerticalAlignment="Center" MinWidth="0" />
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                                <Border Classes="badge" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding TypeName}" FontSize="11" FontWeight="SemiBold" />
+                                                </Border>
+                                                <TextBox Text="{Binding Name}" Width="220"
+                                                         PlaceholderText="{Binding [Notify_FieldName], Source={x:Static loc:Loc.Instance}}" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                                <Button Content="{Binding [Notify_Test], Source={x:Static loc:Loc.Instance}}" Command="{Binding TestCommand}" />
+                                                <Button Content="{Binding [Notify_Delete], Source={x:Static loc:Loc.Instance}}" Command="{Binding RemoveCommand}" />
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <TextBlock Text="{Binding Hint}" Classes="muted" TextWrapping="Wrap" />
+
+                                        <StackPanel Spacing="8" IsVisible="{Binding HasFields}">
+                                            <Grid ColumnDefinitions="170,*" ColumnSpacing="12" IsVisible="{Binding ShowUrl}">
+                                                <TextBlock VerticalAlignment="Center"
+                                                           Text="{Binding [Notify_FieldUrl], Source={x:Static loc:Loc.Instance}}" />
+                                                <TextBox Grid.Column="1"
+                                                         Text="{Binding Url}" PlaceholderText="{Binding UrlPlaceholder}" />
+                                            </Grid>
+                                            <Grid ColumnDefinitions="170,*" ColumnSpacing="12" IsVisible="{Binding ShowToken}">
+                                                <TextBlock VerticalAlignment="Center" Text="{Binding TokenLabel}" />
+                                                <TextBox Grid.Column="1"
+                                                         Text="{Binding Token}" PasswordChar="●" RevealPassword="{Binding ShowSecrets}" />
+                                            </Grid>
+                                            <Grid ColumnDefinitions="170,*" ColumnSpacing="12" IsVisible="{Binding IsBark}">
+                                                <TextBlock VerticalAlignment="Center"
+                                                           Text="{Binding [Notify_FieldBarkServer], Source={x:Static loc:Loc.Instance}}" />
+                                                <TextBox Grid.Column="1"
+                                                         Text="{Binding Url}" PlaceholderText="https://api.day.app" />
+                                            </Grid>
+                                            <Grid ColumnDefinitions="170,*" ColumnSpacing="12" IsVisible="{Binding IsPushPlus}">
+                                                <TextBlock VerticalAlignment="Center"
+                                                           Text="{Binding [Notify_FieldTopic], Source={x:Static loc:Loc.Instance}}" />
+                                                <TextBox Grid.Column="1" Text="{Binding Topic}" />
+                                            </Grid>
+                                            <Grid ColumnDefinitions="170,*" ColumnSpacing="12" IsVisible="{Binding ShowSecret}">
+                                                <TextBlock VerticalAlignment="Center"
+                                                           Text="{Binding [Notify_FieldSecret], Source={x:Static loc:Loc.Instance}}" />
+                                                <TextBox Grid.Column="1"
+                                                         Text="{Binding Secret}" PasswordChar="●" RevealPassword="{Binding ShowSecrets}" />
+                                            </Grid>
+                                            <Grid ColumnDefinitions="170,*" ColumnSpacing="12" IsVisible="{Binding IsSmtp}">
+                                                <TextBlock VerticalAlignment="Center"
+                                                           Text="{Binding [Notify_FieldSmtpPreset], Source={x:Static loc:Loc.Instance}}" />
+                                                <ComboBox Grid.Column="1" Width="200"
+                                                          ItemsSource="{Binding SmtpPresets}" SelectedItem="{Binding SelectedSmtpPreset}" />
+                                            </Grid>
+                                            <Grid ColumnDefinitions="170,*" ColumnSpacing="12" IsVisible="{Binding IsSmtp}">
+                                                <TextBlock VerticalAlignment="Center"
+                                                           Text="{Binding [Notify_FieldSmtpHost], Source={x:Static loc:Loc.Instance}}" />
+                                                <Grid Grid.Column="1" ColumnDefinitions="*,Auto,120" ColumnSpacing="8">
+                                                    <TextBox Text="{Binding SmtpHost}" PlaceholderText="smtp.qq.com" />
+                                                    <TextBlock Grid.Column="1" VerticalAlignment="Center"
+                                                               Text="{Binding [Notify_FieldSmtpPort], Source={x:Static loc:Loc.Instance}}" />
+                                                    <NumericUpDown Grid.Column="2" Value="{Binding SmtpPort}" Minimum="1" Maximum="65535"
+                                                                   Increment="1" FormatString="0" ShowButtonSpinner="False" />
+                                                </Grid>
+                                            </Grid>
+                                            <Grid ColumnDefinitions="170,*" ColumnSpacing="12" IsVisible="{Binding IsSmtp}">
+                                                <TextBlock VerticalAlignment="Center"
+                                                           Text="{Binding [Notify_FieldSmtpUser], Source={x:Static loc:Loc.Instance}}" />
+                                                <TextBox Grid.Column="1"
+                                                         Text="{Binding SmtpUser}" PlaceholderText="123456@qq.com" />
+                                            </Grid>
+                                            <Grid ColumnDefinitions="170,*" ColumnSpacing="12" IsVisible="{Binding IsSmtp}">
+                                                <TextBlock VerticalAlignment="Center"
+                                                           Text="{Binding [Notify_FieldSmtpPassword], Source={x:Static loc:Loc.Instance}}" />
+                                                <TextBox Grid.Column="1"
+                                                         Text="{Binding SmtpPassword}" PasswordChar="●" RevealPassword="{Binding ShowSecrets}" />
+                                            </Grid>
+                                            <Grid ColumnDefinitions="170,*" ColumnSpacing="12" IsVisible="{Binding IsSmtp}">
+                                                <TextBlock VerticalAlignment="Center"
+                                                           Text="{Binding [Notify_FieldSmtpTo], Source={x:Static loc:Loc.Instance}}" />
+                                                <TextBox Grid.Column="1" Text="{Binding SmtpTo}" />
+                                            </Grid>
+                                            <Grid ColumnDefinitions="170,*" ColumnSpacing="12" IsVisible="{Binding IsCustomWebhook}">
+                                                <TextBlock VerticalAlignment="Center"
+                                                           Text="{Binding [Notify_FieldMethod], Source={x:Static loc:Loc.Instance}}" />
+                                                <Grid Grid.Column="1" ColumnDefinitions="110,Auto,*" ColumnSpacing="8">
+                                                    <ComboBox ItemsSource="{Binding Methods}" SelectedItem="{Binding Method}" HorizontalAlignment="Stretch" />
+                                                    <TextBlock Grid.Column="1" VerticalAlignment="Center" Margin="8,0,0,0"
+                                                               Text="{Binding [Notify_FieldHeaders], Source={x:Static loc:Loc.Instance}}" />
+                                                    <TextBox Grid.Column="2" Text="{Binding Headers}" PlaceholderText="{}{&quot;Authorization&quot;: &quot;Bearer …&quot;}" />
+                                                </Grid>
+                                            </Grid>
+                                            <Grid ColumnDefinitions="170,*" ColumnSpacing="12" IsVisible="{Binding IsCustomWebhook}">
+                                                <TextBlock VerticalAlignment="Top" Margin="0,6,0,0"
+                                                           Text="{Binding [Notify_FieldTemplate], Source={x:Static loc:Loc.Instance}}" />
+                                                <TextBox Grid.Column="1"
+                                                         Text="{Binding Template}" AcceptsReturn="True" TextWrapping="Wrap"
+                                                         MinHeight="80" FontFamily="Consolas,Cascadia Mono,monospace" />
+                                            </Grid>
+                                        </StackPanel>
+
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" IsVisible="{Binding ShowFooter}">
+                                            <Panel VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding TestStatus}" Classes="muted" TextWrapping="Wrap"
+                                                           IsVisible="{Binding !TestFailed}" />
+                                                <Border IsVisible="{Binding TestFailed}" Background="#33DC2626" CornerRadius="6" Padding="10,6">
+                                                    <SelectableTextBlock Text="{Binding TestStatus}" FontSize="12" TextWrapping="Wrap" />
+                                                </Border>
+                                            </Panel>
+                                            <CheckBox Grid.Column="1" IsVisible="{Binding HasSecretFields}"
+                                                      Content="{Binding [Notify_ShowSecrets], Source={x:Static loc:Loc.Instance}}"
+                                                      IsChecked="{Binding ShowSecrets}" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

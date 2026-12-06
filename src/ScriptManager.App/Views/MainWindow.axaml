@@ -90,6 +90,15 @@
                     </Button>
 
                     <Button Classes="nav-item"
+                            Classes.active="{Binding IsNotificationsSelected}"
+                            Command="{Binding SelectNotificationsCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <TextBlock Text="&#x2709;" FontSize="14" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding [Nav_Notifications], Source={x:Static loc:Loc.Instance}}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <Button Classes="nav-item"
                             Classes.active="{Binding IsSettingsSelected}"
                             Command="{Binding SelectSettingsCommand}">
                         <StackPanel Orientation="Horizontal" Spacing="10">

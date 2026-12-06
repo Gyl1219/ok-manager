@@ -132,6 +132,9 @@ public sealed class AppState
     /// </summary>
     public string? MirrorChyanCdk { get; set; }
 
+    /// <summary>Push channels and when to notify after runs.</summary>
+    public NotificationSettings Notification { get; set; } = new();
+
     public void CopyFrom(AppState source)
     {
         ThemePreference = source.ThemePreference;
@@ -152,6 +155,7 @@ public sealed class AppState
         DailyResetHour = Math.Clamp(source.DailyResetHour, 0, 23);
         LastRunVersion = source.LastRunVersion;
         MirrorChyanCdk = source.MirrorChyanCdk;
+        Notification = source.Notification?.Clone() ?? new NotificationSettings();
 
         Scripts.Clear();
         foreach (var kv in source.Scripts)
