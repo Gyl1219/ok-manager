@@ -161,6 +161,7 @@ internal static partial class Translations
         ["Scripts_RunAlone"] = "单独运行",
         ["Scripts_RunAloneTip"] = "不经过队列，立即只运行这个项目",
         ["Scripts_More"] = "更多",
+        ["Scripts_OpenHomepage"] = "在 GitHub 上打开项目主页",
         ["Queue_StopBtn"] = "停止队列",
         ["Queue_StartTip"] = "按列表顺序运行下方所有已开启「执行」的项目",
         ["Queue_StartBtn"] = "开始队列",

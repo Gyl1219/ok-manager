@@ -8,6 +8,11 @@
         <local:ViewLocator />
     </Application.DataTemplates>
 
+    <Application.Resources>
+        <!-- GitHub mark (octicon mark-github, 16x16) for a project's GitHub button -->
+        <StreamGeometry x:Key="GitHubMark">M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z</StreamGeometry>
+    </Application.Resources>
+
     <Application.Styles>
         <Fluent2Theme />
 
@@ -62,10 +67,27 @@
             <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
             <Setter Property="BoxShadow" Value="0 10 28 0 #59000000" />
         </Style>
-        <!-- 项目图标（来自 Mirror酱，保存在 scripts/icons） -->
+        <!-- 项目图标（来自 Mirror酱，保存在 scripts/icons）；没有图标时显示名称首字 -->
         <Style Selector="Border.project-icon">
-            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="CornerRadius" Value="10" />
             <Setter Property="ClipToBounds" Value="True" />
+            <Setter Property="Background" Value="{DynamicResource ControlFillColorSecondaryBrush}" />
+        </Style>
+
+        <!-- 项目卡片标题行里操作按钮与队列开关之间的竖线 -->
+        <Style Selector="Border.v-divider">
+            <Setter Property="Width" Value="1" />
+            <Setter Property="Height" Value="22" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Background" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+        </Style>
+
+        <!-- 项目卡片底栏：队列选项与次要操作，和标题区用细线隔开 -->
+        <Style Selector="Border.card-footer">
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="0,1,0,0" />
+            <Setter Property="Margin" Value="0,14,0,0" />
+            <Setter Property="Padding" Value="58,12,0,0" />
         </Style>
 
         <!-- 执行中的呼吸光边框 -->
@@ -134,7 +156,6 @@
 
         <!-- 项目页的执行队列：页面主操作 -->
         <Style Selector="Border.card.queue-hero">
-            <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
             <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
         </Style>
         <Style Selector="Button.queue-start">
@@ -151,6 +172,10 @@
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Padding" Value="8,4" />
             <Setter Property="FontSize" Value="12" />
+        </Style>
+        <Style Selector="Button.ghost.icon">
+            <Setter Property="Padding" Value="8" />
+            <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
         <Style Selector="Button.link">
             <Setter Property="Background" Value="Transparent" />

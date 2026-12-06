@@ -161,6 +161,7 @@ internal static partial class Translations
         ["Scripts_RunAlone"] = "Run now",
         ["Scripts_RunAloneTip"] = "Run only this project now, outside the queue",
         ["Scripts_More"] = "More",
+        ["Scripts_OpenHomepage"] = "Open the project page on GitHub",
         ["Queue_StopBtn"] = "Stop Queue",
         ["Queue_StartTip"] = "Run every project switched on below, in list order",
         ["Queue_StartBtn"] = "Start Queue",

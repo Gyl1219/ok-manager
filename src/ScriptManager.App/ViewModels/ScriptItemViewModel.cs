@@ -214,12 +214,29 @@ public partial class ScriptItemViewModel : ViewModelBase
     public Bitmap? Icon => ProjectIcons.Load(Manifest.IconPath);
     public bool HasIcon => Icon is not null;
 
+    /// <summary>Stand-in for a missing icon: the first letter of the project's name.</summary>
+    public string IconInitial => string.IsNullOrWhiteSpace(Name) ? "?" : char.ToUpperInvariant(Name.Trim()[0]).ToString();
+
     /// <summary>Version shown after the title: the installed one, with the newer release when there is one.</summary>
     public string TitleVersion => !IsInstalled
         ? string.Empty
         : HasUpdate && LatestRelease is not null
             ? $"{InstalledVersion ?? Loc.Get("Scripts_LocalLabel")} → {LatestRelease.TagName}"
             : InstalledVersion ?? string.Empty;
+    /// <summary>The project's page (its GitHub repository), when the manifest names one.</summary>
+    public string? HomepageUrl => Uri.TryCreate(Manifest.HomepageUrl, UriKind.Absolute, out var uri) &&
+                                  uri.Scheme == Uri.UriSchemeHttps
+        ? uri.AbsoluteUri
+        : null;
+    public bool HasHomepage => HomepageUrl is not null;
+
+    [RelayCommand]
+    private void OpenHomepage()
+    {
+        if (HomepageUrl is { } url)
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
+    }
+
     public string Description => Manifest.GetLocalizedDescription();
     public string Category => Manifest.Category;
     public string SourceSummary => IsLocal
