@@ -57,7 +57,8 @@ public sealed class ScriptRunAdapterRegistry
         var list = adapters ?? new IScriptRunAdapter[]
         {
             new MaaRunAdapter(),
-            new MaaFrameworkRunAdapter()
+            new MaaFrameworkRunAdapter(),
+            new BaahRunAdapter()
         };
         _adapters = list.ToDictionary(a => a.AdapterKind);
     }

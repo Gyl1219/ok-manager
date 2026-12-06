@@ -15,7 +15,8 @@ public enum ScriptAppAdapter
 {
     None,
     Maa,
-    MaaFramework
+    MaaFramework,
+    Baah
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
@@ -228,6 +229,12 @@ public sealed class ScriptManifest
     /// game has no fixed window (only the project's own window is captured then).
     /// </summary>
     public GameWindowSpec? GameWindow { get; set; }
+
+    /// <summary>
+    /// Environment variables set for the program, e.g. { "PYTHONIOENCODING": "utf-8" } so a Python
+    /// program writes UTF-8 to the redirected console instead of the system code page.
+    /// </summary>
+    public Dictionary<string, string>? EnvironmentVariables { get; set; }
 
     /// <summary>
     /// Encoding of the program's console output, e.g. "utf-8". Leave empty to use the system code page.

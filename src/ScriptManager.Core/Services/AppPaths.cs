@@ -111,12 +111,31 @@ public sealed class AppPaths
                 File.Exists(launcherPath) ? launcherPath : null,
                 effectiveArgs);
             if (direct is not null)
-                return direct;
+                return direct with { EnvironmentVariables = MergeEnvironment(direct.EnvironmentVariables, manifest.EnvironmentVariables) };
         }
 
         return new ResolvedScriptLaunch(
             launcherPath,
             effectiveArgs,
-            ResolveWorkingDirectory(manifest));
+            ResolveWorkingDirectory(manifest),
+            MergeEnvironment(null, manifest.EnvironmentVariables));
+    }
+
+    /// <summary>The launch's own variables with the manifest's added; the manifest's win on a clash.</summary>
+    private static IReadOnlyDictionary<string, string>? MergeEnvironment(
+        IReadOnlyDictionary<string, string>? launch, IReadOnlyDictionary<string, string>? manifest)
+    {
+        if (manifest is not { Count: > 0 })
+            return launch;
+
+        var merged = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (launch is not null)
+        {
+            foreach (var (key, value) in launch)
+                merged[key] = value;
+        }
+        foreach (var (key, value) in manifest)
+            merged[key] = value;
+        return merged;
     }
 }
