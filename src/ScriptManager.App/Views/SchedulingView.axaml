@@ -1,0 +1,226 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ScriptManager.App.ViewModels"
+             xmlns:loc="using:ScriptManager.Core.Localization"
+             x:Class="ScriptManager.App.Views.SchedulingView"
+             x:DataType="vm:SchedulingViewModel">
+
+    <UserControl.Styles>
+        <Style Selector="Border.warn-box">
+            <Setter Property="Background" Value="#33D97706" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="10,7" />
+        </Style>
+        <Style Selector="Border.error-box">
+            <Setter Property="Background" Value="#33DC2626" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="10,7" />
+        </Style>
+        <Style Selector="Border.ok-box">
+            <Setter Property="Background" Value="#2216A34A" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="10,7" />
+        </Style>
+        <Style Selector="Border.countdown-box">
+            <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="12,10" />
+        </Style>
+        <Style Selector="TextBlock.field-label">
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+    </UserControl.Styles>
+
+    <ScrollViewer Padding="24,20">
+        <StackPanel Spacing="16" MaxWidth="780" HorizontalAlignment="Left">
+            <StackPanel Spacing="4">
+                <TextBlock Text="{Binding [Sched_Title], Source={x:Static loc:Loc.Instance}}" Classes="page-title" />
+                <TextBlock Text="{Binding [Sched_Subtitle], Source={x:Static loc:Loc.Instance}}" Classes="muted" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <!-- Next run -->
+            <Border Classes="card" Padding="18,16">
+                <StackPanel Spacing="12">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+                        <Border Width="52" Height="52" CornerRadius="26"
+                                VerticalAlignment="Top"
+                                Background="{DynamicResource AccentFillColorDefaultBrush}">
+                            <TextBlock Text="&#x25F7;" FontSize="26"
+                                       Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding [Sched_NextRunLabel], Source={x:Static loc:Loc.Instance}}" Classes="muted" />
+                            <WrapPanel Orientation="Horizontal" ItemSpacing="10" LineSpacing="4">
+                                <TextBlock Text="{Binding NextRunText}" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <Border Classes="badge" VerticalAlignment="Center"
+                                        IsVisible="{Binding NextRunRelativeText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                    <TextBlock Text="{Binding NextRunRelativeText}" FontSize="12" />
+                                </Border>
+                            </WrapPanel>
+                            <TextBlock Text="{Binding NextRunDetailText}" Classes="muted" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Border Classes="warn-box"
+                            IsVisible="{Binding OverviewWarning, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                        <TextBlock Text="{Binding OverviewWarning}" FontSize="12" TextWrapping="Wrap" />
+                    </Border>
+
+                    <Border Classes="countdown-box" IsVisible="{Binding Countdown.IsActive}">
+                        <StackPanel Spacing="8">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                <StackPanel Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Countdown.Title}" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding Countdown.Text}" Classes="muted" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <Button Content="{Binding Countdown.RunNowText}" Command="{Binding Countdown.RunNowCommand}" />
+                                    <Button Classes="accent" Content="{Binding [Common_Cancel], Source={x:Static loc:Loc.Instance}}"
+                                            Command="{Binding Countdown.CancelCommand}" />
+                                </StackPanel>
+                            </Grid>
+                            <ProgressBar Minimum="0" Maximum="100" Value="{Binding Countdown.Progress}" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Border>
+
+            <!-- Run every day at a set time -->
+            <Border Classes="card">
+                <StackPanel Spacing="12">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding [Sched_TimesTitle], Source={x:Static loc:Loc.Instance}}" Classes="section-title" />
+                            <TextBlock Text="{Binding [Sched_TimesDesc], Source={x:Static loc:Loc.Instance}}" Classes="muted" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <ToggleSwitch Grid.Column="1" OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Center"
+                                      IsChecked="{Binding DailyRunEnabled}" />
+                    </Grid>
+                    <StackPanel Orientation="Horizontal" Spacing="12" IsEnabled="{Binding DailyRunEnabled}">
+                        <TextBlock Classes="field-label" Text="{Binding [Sched_DailyTimeLabel], Source={x:Static loc:Loc.Instance}}" />
+                        <TimePicker SelectedTime="{Binding DailyTime}"
+                                    ClockIdentifier="24HourClock"
+                                    MinuteIncrement="10"
+                                    MinWidth="0" Width="150" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- Start-up and idle -->
+            <Border Classes="card">
+                <StackPanel Spacing="14">
+                    <TextBlock Text="{Binding [Sched_StartupTitle], Source={x:Static loc:Loc.Instance}}" Classes="section-title" />
+
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding [Settings_AutoStartTitle], Source={x:Static loc:Loc.Instance}}" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding [Settings_AutoStartDesc], Source={x:Static loc:Loc.Instance}}" Classes="muted" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <ToggleSwitch Grid.Column="1" OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Center"
+                                      IsChecked="{Binding AutoStartWithWindows}" />
+                    </Grid>
+                    <Border Classes="error-box"
+                            IsVisible="{Binding AutoStartError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                        <TextBlock Text="{Binding AutoStartError}" FontSize="12" TextWrapping="Wrap" />
+                    </Border>
+
+                    <Separator />
+
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding [Sched_AutoRunTitle], Source={x:Static loc:Loc.Instance}}" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding [Sched_AutoRunDesc], Source={x:Static loc:Loc.Instance}}" Classes="muted" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <ComboBox Grid.Column="1" Width="240" VerticalAlignment="Center"
+                                  ItemsSource="{Binding AutoRunOptions}"
+                                  SelectedItem="{Binding SelectedAutoRunOption}" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Wake this PC -->
+            <Border Classes="card">
+                <StackPanel Spacing="12">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding [Sched_WakeTitle], Source={x:Static loc:Loc.Instance}}" Classes="section-title" />
+                            <TextBlock Text="{Binding [Sched_WakeDesc], Source={x:Static loc:Loc.Instance}}" Classes="muted" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <ToggleSwitch Grid.Column="1" OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Center"
+                                      IsChecked="{Binding WakeToRun}" />
+                    </Grid>
+
+                    <StackPanel Spacing="10" IsVisible="{Binding WakeToRun}">
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <TextBlock Classes="field-label" Text="{Binding [Sched_WakeLeadLabel], Source={x:Static loc:Loc.Instance}}" />
+                            <ComboBox Width="200" ItemsSource="{Binding WakeLeadOptions}" SelectedItem="{Binding SelectedWakeLead}" />
+                        </StackPanel>
+
+                        <Border Classes="ok-box" IsVisible="{Binding IsWakeTimersOk}">
+                            <TextBlock Text="{Binding WakeTimerStatusText}" FontSize="12" TextWrapping="Wrap" />
+                        </Border>
+                        <Border Classes="warn-box" IsVisible="{Binding ShowWakeTimerWarning}">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                <TextBlock Text="{Binding WakeTimerStatusText}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                <Button Grid.Column="1" Classes="accent" VerticalAlignment="Center"
+                                        Content="{Binding [Sched_WakeTimersEnableBtn], Source={x:Static loc:Loc.Instance}}"
+                                        Command="{Binding EnableWakeTimersCommand}" />
+                            </Grid>
+                        </Border>
+                        <Border Classes="error-box"
+                                IsVisible="{Binding WakeError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                            <TextBlock Text="{Binding WakeError}" FontSize="12" TextWrapping="Wrap" />
+                        </Border>
+                        <TextBlock Text="{Binding [Sched_WakeNote], Source={x:Static loc:Loc.Instance}}" Classes="muted" TextWrapping="Wrap" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- After the queue -->
+            <Border Classes="card">
+                <StackPanel Spacing="12">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding [Sched_AfterTitle], Source={x:Static loc:Loc.Instance}}" Classes="section-title" />
+                            <TextBlock Text="{Binding [Sched_AfterDesc], Source={x:Static loc:Loc.Instance}}" Classes="muted" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <ComboBox Grid.Column="1" Width="200" VerticalAlignment="Center"
+                                  ItemsSource="{Binding PowerActions}"
+                                  SelectedItem="{Binding SelectedPowerAction}" />
+                    </Grid>
+
+                    <TextBlock Text="{Binding PowerActionHint}" Classes="muted" TextWrapping="Wrap"
+                               IsVisible="{Binding HasPowerActionHint}" />
+                    <Border Classes="warn-box" IsVisible="{Binding ShowShutdownWakeWarning}">
+                        <TextBlock Text="{Binding [Sched_WarnShutdownWake], Source={x:Static loc:Loc.Instance}}" FontSize="12" TextWrapping="Wrap" />
+                    </Border>
+
+                    <StackPanel Spacing="10" IsVisible="{Binding HasPowerAction}">
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <TextBlock Classes="field-label" Text="{Binding [Sched_CountdownLabel], Source={x:Static loc:Loc.Instance}}" />
+                            <ComboBox Width="140" ItemsSource="{Binding CountdownOptions}" SelectedItem="{Binding SelectedCountdown}" />
+                        </StackPanel>
+                        <StackPanel Spacing="2">
+                            <CheckBox Content="{Binding [Sched_OnlyAfterAuto], Source={x:Static loc:Loc.Instance}}"
+                                      IsChecked="{Binding PowerActionOnlyAfterAutoRun}" />
+                            <TextBlock Text="{Binding [Sched_OnlyAfterAutoDesc], Source={x:Static loc:Loc.Instance}}"
+                                       Classes="muted" TextWrapping="Wrap" Margin="28,0,0,0" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <Separator />
+
+                    <StackPanel Spacing="2">
+                        <CheckBox Content="{Binding [Sched_KeepAwake], Source={x:Static loc:Loc.Instance}}"
+                                  IsChecked="{Binding KeepAwakeWhileRunning}" />
+                        <TextBlock Text="{Binding [Sched_KeepAwakeDesc], Source={x:Static loc:Loc.Instance}}"
+                                   Classes="muted" TextWrapping="Wrap" Margin="28,0,0,0" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

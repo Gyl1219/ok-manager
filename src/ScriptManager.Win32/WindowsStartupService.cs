@@ -117,7 +117,7 @@ public sealed class WindowsStartupService
         return (false, string.IsNullOrWhiteSpace(output) ? $"schtasks exited with code {exitCode}." : output.Trim());
     }
 
-    private static (int ExitCode, string Output) RunSchtasks(string arguments)
+    internal static (int ExitCode, string Output) RunSchtasks(string arguments)
     {
         var psi = new ProcessStartInfo
         {

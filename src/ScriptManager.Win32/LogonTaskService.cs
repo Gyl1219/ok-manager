@@ -80,6 +80,7 @@ public sealed class LogonTaskService : ILogonTaskStore
     private static bool IsExcludedPath(string path)
         => path.StartsWith(@"\Microsoft\", StringComparison.OrdinalIgnoreCase) ||
            path.Equals("\\" + WindowsStartupService.TaskName, StringComparison.OrdinalIgnoreCase) ||
+           path.Equals("\\" + WakeTaskService.TaskName, StringComparison.OrdinalIgnoreCase) ||
            path.StartsWith(@"\OKManager_ChildAgent_", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsUser(string? userId, SecurityIdentifier user)

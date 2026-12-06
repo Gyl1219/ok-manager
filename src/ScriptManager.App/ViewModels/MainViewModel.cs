@@ -39,6 +39,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     private readonly NotificationService _notificationService;
     private readonly ScriptRunAdapterRegistry _runAdapters = new();
     private readonly WindowsStartupService _windowsStartupService = new();
+    private readonly WakeTaskService _wakeTaskService = new();
+    private readonly SemaphoreSlim _wakeSyncGate = new(1, 1);
     private readonly ChildSessionSystemSupport _childSystemSupport;
     private readonly DateTimeOffset _appStartedAt = DateTimeOffset.Now;
 
@@ -48,7 +50,9 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     private DateOnly _lastLogicalDate;
     private bool _allowOnStartAutoRun = true;
     private bool _isAutoRunCheckActive;
-    private bool _shutdownPending;
+    private KeepAwakeHold? _queueKeepAwake;
+    private KeepAwakeHold? _preRunKeepAwake;
+    private bool _isScheduleCheckActive;
     private Task? _initializeTask;
     private bool _hasPromptedChildSessionRepair;
     private bool _disposed;
@@ -66,6 +70,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     public EmulatorViewModel EmulatorVm { get; }
     public SettingsViewModel SettingsVm { get; }
     public NotificationsViewModel NotificationsVm { get; }
+    public SchedulingViewModel SchedulingVm { get; }
+    public PowerCountdownViewModel PowerCountdownVm { get; }
 
     public MainViewModel()
     {
@@ -90,7 +96,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         _childSystemSupport = ChildSessionEnvironmentService.CheckSystemSupport();
         _rdpHost = new RdpChildSessionHost();
 
-        QueueVm = new QueueViewModel();
+        PowerCountdownVm = new PowerCountdownViewModel();
+        QueueVm = new QueueViewModel(PowerCountdownVm);
         ScriptsVm = new ScriptsViewModel(Paths, ManifestService, StateStore, AppState, QueueVm, _childSystemSupport.IsSupported);
         _runHistoryStore = new RunHistoryStoreService(Paths);
         ReportsVm = new ReportsViewModel(Paths, _runHistoryStore, () => AppState.DailyResetHour);
@@ -109,6 +116,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             () => AppState.Notification,
             _logHub);
         NotificationsVm = new NotificationsViewModel(StateStore, AppState, _notificationService);
+        SchedulingVm = new SchedulingViewModel(StateStore, AppState, PowerCountdownVm);
 
         _childController = new ChildSessionController(
             Paths,
@@ -162,6 +170,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             ChildSessionVm.RefreshLocalization();
             EmulatorVm.RefreshLocalization();
             NotificationsVm.RefreshLocalization();
+            SchedulingVm.RefreshLocalization();
             StatusBarText = Loc.Get("Common_Ready");
         }
 
@@ -199,7 +208,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             SettingsVm.ApplyLoadedState();
             NotificationsVm.ApplyLoadedState();
             ChildSessionVm.ApplyLoadedState();
-            QueueVm.ApplyLoadedState(AppState.QueueAutoRunMode, AppState.ShutdownAfterQueue);
+            SchedulingVm.ApplyLoadedState();
             ScriptsVm.ApplyManifests(manifestResult);
 
             foreach (var script in ScriptsVm.Scripts)
@@ -221,6 +230,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             _runHistoryStore.PruneExpired();
         }); // also after each run
         _ = SyncWindowsStartupInBackgroundAsync();
+        _ = SyncWakeTaskAsync();
         _ = InitializeReportsAndAutoRunAsync();
         _ = RunStartupDiscoveryAsync(manifestResult.Manifests);
         _ = RefreshChildEnvironmentAsync();
@@ -241,6 +251,32 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
+    /// <summary>Creates, updates or removes the Task Scheduler task that wakes the PC before scheduled runs.</summary>
+    private async Task SyncWakeTaskAsync()
+    {
+        if (ChildSessionEnvironmentService.IsCurrentProcessInChildSession())
+            return;
+
+        var s = AppState.Scheduling;
+        var triggers = s.WakeToRun
+            ? ScheduledRunPlanner.BuildWakeTriggers(s.Times, s.WakeLeadMinutes)
+            : Array.Empty<WakeTrigger>();
+
+        await _wakeSyncGate.WaitAsync();
+        try
+        {
+            var (success, error) = await Task.Run(() => _wakeTaskService.Sync(triggers));
+            var message = success || string.IsNullOrWhiteSpace(error) ? string.Empty : Loc.Format("Sched_WakeSyncFailed", error);
+            await Dispatcher.UIThread.InvokeAsync(() => SchedulingVm.WakeError = message);
+            if (!success && !string.IsNullOrWhiteSpace(error))
+                _logHub.LogWarning("system", message, Loc.Get("Common_System"));
+        }
+        finally
+        {
+            _wakeSyncGate.Release();
+        }
+    }
+
     private async Task InitializeReportsAndAutoRunAsync()
     {
         try
@@ -258,7 +294,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         {
             if (_disposed) return;
             StartAutoRunMonitor();
-            _ = EvaluateAutoRunAsync();
+            _ = EvaluateStartupTriggersAsync();
         });
     }
 
@@ -351,7 +387,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             StatusBarText = Loc.Format("Main_AppUpdateFound", Loc.AppName, update.TagName);
             _logHub.LogInfo("system", StatusBarText, Loc.Get("Common_System"));
         };
-        SettingsVm.AutoStartChanged += async enabled =>
+        SchedulingVm.AutoStartChanged += async enabled =>
         {
             if (ChildSessionEnvironmentService.IsCurrentProcessInChildSession())
                 return (true, null);
@@ -376,11 +412,23 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             ScriptsVm.ApplyDailyRunStatus(latestToday);
         };
 
-        QueueVm.RunQueueHandler = RunQueueAsync;
+        QueueVm.RunQueueHandler = () => RunQueueAsync(isAutomatic: false);
         QueueVm.StopQueueHandler = StopQueueAsync;
-        QueueVm.AutoRunModeChanged += async mode =>
+        QueueVm.OpenSchedulingHandler = SelectScheduling;
+        SchedulingVm.QueuedCountProvider = () => QueueVm.QueuedCount;
+        SchedulingVm.PropertyChanged += (_, e) =>
         {
-            AppState.QueueAutoRunMode = mode;
+            if (e.PropertyName == nameof(SchedulingViewModel.SummaryText))
+                QueueVm.ScheduleSummaryText = SchedulingVm.SummaryText;
+        };
+        QueueVm.ScheduleSummaryText = SchedulingVm.SummaryText;
+        QueueVm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(QueueViewModel.QueuedCount))
+                SchedulingVm.RefreshOverview();
+        };
+        SchedulingVm.AutoRunModeChanged += mode =>
+        {
             var elapsed = DateTimeOffset.Now - _appStartedAt;
             _allowOnStartAutoRun = mode switch
             {
@@ -389,22 +437,20 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 QueueAutoRunMode.After1HourOnStart => elapsed < QueueAutoRunScheduler.After1HourDelay,
                 _ => true
             };
-            await StateStore.SaveAsync(AppState);
         };
-        QueueVm.ShutdownAfterQueueChanged += async enabled =>
+        SchedulingVm.ScheduleChanged += () => _ = SyncWakeTaskAsync();
+        SchedulingVm.PowerActionChanged += action =>
         {
-            AppState.ShutdownAfterQueue = enabled;
-            await StateStore.SaveAsync(AppState);
-            if (!enabled && _shutdownPending)
-            {
-                _shutdownPending = false;
-                if (SystemPowerService.CancelShutdown())
-                {
-                    QueueVm.QueueStatusText = Loc.Get("Queue_ShutdownCancelled");
-                    StatusBarText = QueueVm.QueueStatusText;
-                    _logHub.LogInfo("system", QueueVm.QueueStatusText, Loc.Get("Common_System"));
-                }
-            }
+            if (action == PostQueuePowerAction.None)
+                PowerCountdownVm.CancelIfActive();
+        };
+        PowerCountdownVm.ExecuteHandler = ExecutePowerActionAsync;
+        PowerCountdownVm.Cancelled += action =>
+        {
+            var msg = Loc.Format("Sched_PowerCancelledLog", PowerCountdownViewModel.ActionName(action));
+            QueueVm.QueueStatusText = msg;
+            StatusBarText = msg;
+            _logHub.LogInfo("system", msg, Loc.Get("Common_System"));
         };
 
         ChildSessionVm.CheckEnvironmentHandler = RefreshChildEnvironmentAsync;
@@ -657,9 +703,11 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         await _coordinator.StopAsync(item.Id);
     }
 
-    private async Task RunQueueAsync()
+    /// <param name="isAutomatic">Started by a schedule or on start-up rather than by the user.</param>
+    private async Task RunQueueAsync(bool isAutomatic)
     {
         if (QueueVm.IsQueueRunning) return;
+        PowerCountdownVm.CancelIfActive();
 
         // Snapshot: projects whose queue dropdown is set to run and have not completed yet, in card order,
         // grouping child-session projects together once a child session is active so it is started at most once.
@@ -688,6 +736,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         }
 
         QueueVm.IsQueueRunning = true;
+        if (AppState.Scheduling.KeepAwakeWhileRunning)
+            _queueKeepAwake ??= new KeepAwakeHold("queue");
         _queueCts = new CancellationTokenSource();
         var ct = _queueCts.Token;
         var failed = false;
@@ -956,27 +1006,64 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                     runItems);
             }
 
-            if (!wasCancelled && runItems.Count > 0 && QueueVm.ShutdownAfterQueue)
+            _queueKeepAwake?.Dispose();
+            _queueKeepAwake = null;
+
+            var scheduling = AppState.Scheduling;
+            if (!wasCancelled && runItems.Count > 0 &&
+                scheduling.PowerAction != PostQueuePowerAction.None &&
+                (isAutomatic || !scheduling.PowerActionOnlyAfterAutoRun))
             {
-                const int delaySeconds = 30;
-                var (ok, err) = SystemPowerService.ScheduleShutdown(delaySeconds, Loc.Get("Queue_ShutdownComment"));
-                if (ok)
-                {
-                    _shutdownPending = true;
-                    QueueVm.QueueStatusText = Loc.Format("Queue_ShutdownScheduled", delaySeconds);
-                    StatusBarText = QueueVm.QueueStatusText;
-                    _logHub.LogInfo("system", QueueVm.QueueStatusText, Loc.Get("Common_System"));
-                }
-                else
-                {
-                    var msg = Loc.Format("Queue_ShutdownFailed", err ?? string.Empty);
-                    QueueVm.QueueStatusText = msg;
-                    StatusBarText = msg;
-                    _logHub.LogError("system", msg, Loc.Get("Common_System"));
-                }
+                StartPowerCountdown(scheduling.PowerAction, scheduling.PowerActionCountdownSeconds);
             }
         }
     }
+
+    /// <summary>Counts down before the post-queue power action, so the user can still cancel it.</summary>
+    private void StartPowerCountdown(PostQueuePowerAction action, int seconds)
+    {
+        seconds = Math.Clamp(seconds, 10, 600);
+        PowerCountdownVm.Start(action, seconds);
+        var name = PowerCountdownViewModel.ActionName(action);
+        var msg = Loc.Format("Sched_PowerCountdownLog", name, seconds);
+        QueueVm.QueueStatusText = msg;
+        StatusBarText = msg;
+        _logHub.LogInfo("system", msg, Loc.Get("Common_System"));
+        ShowPowerCountdownHandler?.Invoke(PowerCountdownVm);
+        _ = SystemToastService.ShowAsync(PowerCountdownVm.Title, Loc.Format("Sched_PowerCountdownToast", name, seconds));
+    }
+
+    private async Task ExecutePowerActionAsync(PostQueuePowerAction action)
+    {
+        if (QueueVm.IsQueueRunning || ScriptsVm.Scripts.Any(s => s.IsRunning))
+        {
+            // Something started during the countdown: never cut it off.
+            _logHub.LogInfo("system", Loc.Get("Sched_PowerSkippedBusy"), Loc.Get("Common_System"));
+            return;
+        }
+
+        var name = PowerCountdownViewModel.ActionName(action);
+        _logHub.LogInfo("system", Loc.Format("Sched_PowerExecutingLog", name), Loc.Get("Common_System"));
+        await SchedulingVm.SaveNowAsync();
+        await NotificationsVm.SaveNowAsync();
+        ReleasePreRunKeepAwake();
+
+        var (ok, err) = await Task.Run(() => SystemPowerService.Execute(action));
+        if (!ok)
+        {
+            var msg = Loc.Format("Sched_PowerFailed", name, err ?? string.Empty);
+            QueueVm.QueueStatusText = msg;
+            StatusBarText = msg;
+            _logHub.LogError("system", msg, Loc.Get("Common_System"));
+        }
+        else if (action is PostQueuePowerAction.Sleep or PostQueuePowerAction.Hibernate)
+        {
+            QueueVm.QueueStatusText = Loc.Get("Queue_Idle");
+        }
+    }
+
+    /// <summary>Set by the main window: shows the always-on-top power countdown.</summary>
+    public Action<PowerCountdownViewModel>? ShowPowerCountdownHandler { get; set; }
 
     private async Task<ScriptRunResult> RunEmulatorTargetAsync(
         ScriptItemViewModel script,
@@ -1244,6 +1331,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     [NotifyPropertyChangedFor(nameof(IsEmulatorSelected))]
     [NotifyPropertyChangedFor(nameof(IsSettingsSelected))]
     [NotifyPropertyChangedFor(nameof(IsNotificationsSelected))]
+    [NotifyPropertyChangedFor(nameof(IsSchedulingSelected))]
     private string _activeNavKey = "Scripts";
 
     [ObservableProperty]
@@ -1258,12 +1346,21 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     public bool IsEmulatorSelected => ActiveNavKey == "Emulator";
     public bool IsSettingsSelected => ActiveNavKey == "Settings";
     public bool IsNotificationsSelected => ActiveNavKey == "Notifications";
+    public bool IsSchedulingSelected => ActiveNavKey == "Scheduling";
 
     [RelayCommand]
     private void SelectScripts()
     {
         ActiveNavKey = "Scripts";
         CurrentPage = ScriptsVm;
+    }
+
+    [RelayCommand]
+    private void SelectScheduling()
+    {
+        SchedulingVm.RefreshWakeTimerState();
+        ActiveNavKey = "Scheduling";
+        CurrentPage = SchedulingVm;
     }
 
     [RelayCommand]
@@ -1343,11 +1440,22 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         _dayRolloverTimer.Start();
     }
 
+    private async Task EvaluateStartupTriggersAsync()
+    {
+        await EvaluateScheduleAsync();
+        await EvaluateAutoRunAsync();
+    }
+
     private void StartAutoRunMonitor()
     {
         _autoRunTimer?.Stop();
         _autoRunTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
-        _autoRunTimer.Tick += (_, _) => _ = EvaluateAutoRunAsync();
+        _autoRunTimer.Tick += async (_, _) =>
+        {
+            SchedulingVm.RefreshOverview();
+            await EvaluateScheduleAsync();
+            await EvaluateAutoRunAsync();
+        };
         _autoRunTimer.Start();
     }
 
@@ -1357,7 +1465,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         _isAutoRunCheckActive = true;
         try
         {
-            var mode = QueueVm.AutoRunMode;
+            var mode = SchedulingVm.AutoRunMode;
             if (mode == QueueAutoRunMode.Never) return;
 
             var now = DateTimeOffset.Now;
@@ -1384,9 +1492,9 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             AppState.LastAutoQueueRunLogicalDate = QueueAutoRunScheduler.FormatLogicalDate(today);
             await StateStore.SaveAsync(AppState);
 
-            var modeLabel = QueueVm.SelectedAutoRunOption?.Label ?? mode.ToString();
+            var modeLabel = SchedulingVm.SelectedAutoRunOption?.Label ?? mode.ToString();
             _logHub.LogInfo("system", Loc.Format("Queue_AutoRunTriggeredLog", modeLabel), Loc.Get("Common_System"));
-            await RunQueueAsync();
+            await RunQueueAsync(isAutomatic: true);
         }
         catch (Exception ex)
         {
@@ -1398,11 +1506,78 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
+    /// <summary>
+    /// Starts the queue at the scheduled times, and keeps the PC awake for a run that is about to start
+    /// (after a wake timer, Windows otherwise goes back to sleep within minutes).
+    /// </summary>
+    private async Task EvaluateScheduleAsync()
+    {
+        if (_disposed || _isScheduleCheckActive) return;
+        _isScheduleCheckActive = true;
+        try
+        {
+            var s = AppState.Scheduling;
+            var now = DateTime.Now;
+
+            var next = ScheduledRunPlanner.NextRun(s.Times, now);
+            var awaitWindow = TimeSpan.FromMinutes(Math.Max(s.WakeLeadMinutes, 1) + 2);
+            if (ScheduledRunPlanner.IsAwaitingRun(next, now, awaitWindow))
+                _preRunKeepAwake ??= new KeepAwakeHold("scheduled-run");
+            else
+                ReleasePreRunKeepAwake();
+
+            if (ScheduledRunPlanner.FindDueSlot(s.Times, now, s.LastFiredSlot, ScheduledRunPlanner.MissedRunGrace) is not { } due)
+                return;
+
+            s.LastFiredSlot = ScheduledRunPlanner.FormatSlot(due);
+            var dueText = due.ToString("HH:mm");
+
+            if (QueueVm.IsQueueRunning || ScriptsVm.Scripts.Any(x => x.IsBusy || x.IsRunning))
+            {
+                await StateStore.SaveAsync(AppState);
+                _logHub.LogInfo("system", Loc.Format("Sched_SkippedBusyLog", dueText), Loc.Get("Common_System"));
+                return;
+            }
+
+            if (QueueVm.PendingCount == 0)
+            {
+                await StateStore.SaveAsync(AppState);
+                _logHub.LogInfo("system", Loc.Format(QueueVm.QueuedCount == 0 ? "Sched_SkippedEmptyLog" : "Sched_SkippedDoneLog", dueText), Loc.Get("Common_System"));
+                return;
+            }
+
+            // Counts as today's automatic run, so a start-up or idle trigger does not run the queue again.
+            AppState.LastAutoQueueRunLogicalDate = QueueAutoRunScheduler.FormatLogicalDate(
+                DailyResetSchedule.GetLogicalDate(DateTimeOffset.Now, AppState.DailyResetHour));
+            await StateStore.SaveAsync(AppState);
+
+            _logHub.LogInfo("system", Loc.Format("Sched_TriggeredLog", dueText), Loc.Get("Common_System"));
+            ReleasePreRunKeepAwake();
+            await RunQueueAsync(isAutomatic: true);
+        }
+        catch (Exception ex)
+        {
+            _logHub.LogWarning("system", $"定时运行检查异常: {ex.Message}", Loc.Get("Common_System"));
+        }
+        finally
+        {
+            _isScheduleCheckActive = false;
+        }
+    }
+
+    private void ReleasePreRunKeepAwake()
+    {
+        _preRunKeepAwake?.Dispose();
+        _preRunKeepAwake = null;
+    }
+
     public bool HasRunningTasks => QueueVm.IsQueueRunning || ScriptsVm.Scripts.Any(s => s.IsRunning);
 
     public async Task ShutdownAsync()
     {
         await NotificationsVm.SaveNowAsync();
+        await SchedulingVm.SaveNowAsync();
+        PowerCountdownVm.CancelIfActive();
         _queueCts?.Cancel();
         await _coordinator.StopAllAsync();
         await _childController.DisconnectAsync();
@@ -1417,6 +1592,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         _dayRolloverTimer = null;
         _autoRunTimer?.Stop();
         _autoRunTimer = null;
+        _queueKeepAwake?.Dispose();
+        ReleasePreRunKeepAwake();
         _queueCts?.Dispose();
         _mainRunner.Dispose();
         _childController.Dispose();

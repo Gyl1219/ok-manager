@@ -4,8 +4,11 @@
 
 Click "Start Queue" to run the queued projects in card order. Projects already completed today are skipped. Each card has its own task and run target, and you can drag cards to reorder them.
 
-- **Auto-run**: choose when the queue starts by itself, for example after the app starts or after the computer has been idle for 15 minutes. It runs at most once a day and is set to "Never" by default.
-- **Shutdown PC after all tasks done**: turns off the PC when the queue finishes. Off by default.
+- **Scheduling tab**: automatic runs and the power action are set on the **Scheduling** page (the queue bar shows a one-line summary and a link to it):
+  - **Run every day**: one time of day (in 10-minute steps), switched on or off. A run missed by more than 10 minutes (PC off or asleep) is skipped.
+  - **When OK-Manager starts**: Start with Windows, and running the queue after the app starts or after the PC has been idle for 15 minutes (at most once a day).
+  - **Wake this PC**: wakes the PC from sleep or hibernation a few minutes before each scheduled run. Windows wake timers must be allowed; the page shows whether they are and can turn them on. A PC that is shut down cannot be woken.
+  - **After the queue finishes**: do nothing, sleep, hibernate or shut down, after a countdown you can cancel. It can be limited to automatic runs, so a queue you start yourself never turns the PC off.
 - **Tray icon**: closing the window minimizes the app to the tray, where you can show the window, start or stop the queue, or exit.
 - **Start with Windows**: on by default; turn it off in "Settings".
 

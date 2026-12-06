@@ -18,6 +18,7 @@ public partial class MainWindow : Window
                     new ConfirmWindow(title, message, Loc.Get("Common_Ok"), showCancel: false).ShowDialog<bool>(this);
                 vm.ShowConfirmHandler = (title, message, confirmText) =>
                     new ConfirmWindow(title, message, confirmText, showCancel: true).ShowDialog<bool>(this);
+                vm.ShowPowerCountdownHandler = PowerCountdownWindow.ShowFor;
             }
         };
     }

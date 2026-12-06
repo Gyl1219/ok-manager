@@ -70,6 +70,17 @@ sealed class Program
             }
         }
 
+        // Started by the wake task before a scheduled run: OK-Manager, if already running, does the run;
+        // otherwise start it (never inside a Windows Child Session).
+        if (args.Any(a => string.Equals(a, WakeTaskService.WakeArgument, StringComparison.OrdinalIgnoreCase)))
+        {
+            if (ChildSessionEnvironmentService.IsCurrentProcessInChildSession() ||
+                IsAnotherInstanceRunning())
+            {
+                return 0;
+            }
+        }
+
         // Started by the in-app updater: wait for the previous instance to exit before taking over.
         if (args.Length >= 2 &&
             string.Equals(args[0], AppRestart.WaitPidArgument, StringComparison.OrdinalIgnoreCase) &&
@@ -92,6 +103,30 @@ sealed class Program
 #endif
             .WithInterFont()
             .LogToTrace();
+
+    private static bool IsAnotherInstanceRunning()
+    {
+        try
+        {
+            using var current = Process.GetCurrentProcess();
+            var others = Process.GetProcessesByName(current.ProcessName);
+            try
+            {
+                return others.Any(p => p.Id != current.Id);
+            }
+            finally
+            {
+                foreach (var p in others)
+                {
+                    p.Dispose();
+                }
+            }
+        }
+        catch
+        {
+            return false;
+        }
+    }
 
     private static bool IsAnotherInstanceRunningInAnotherSession()
     {

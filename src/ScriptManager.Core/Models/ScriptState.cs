@@ -94,8 +94,12 @@ public sealed class AppState
     /// <summary>Logical date (yyyy-MM-dd, respecting DailyResetHour) when the queue was last auto-run.</summary>
     public string? LastAutoQueueRunLogicalDate { get; set; }
 
-    /// <summary>Shut down this PC after all queued tasks finish.</summary>
+    /// <summary>Legacy "shut down after the queue" switch; read once and moved into <see cref="Scheduling"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool ShutdownAfterQueue { get; set; }
+
+    /// <summary>Timed queue runs, waking the PC for them, and what to do after the queue.</summary>
+    public SchedulingSettings Scheduling { get; set; } = new();
 
     /// <summary>What to do when the user clicks the main window close button.</summary>
     public CloseWindowAction CloseWindowAction { get; set; } = CloseWindowAction.Ask;
@@ -147,7 +151,10 @@ public sealed class AppState
         AutoCheckAppUpdate = source.AutoCheckAppUpdate;
         QueueAutoRunMode = source.QueueAutoRunMode;
         LastAutoQueueRunLogicalDate = source.LastAutoQueueRunLogicalDate;
-        ShutdownAfterQueue = source.ShutdownAfterQueue;
+        Scheduling = source.Scheduling?.Clone() ?? new SchedulingSettings();
+        if (source.ShutdownAfterQueue && Scheduling.PowerAction == PostQueuePowerAction.None)
+            Scheduling.PowerAction = PostQueuePowerAction.Shutdown;
+        ShutdownAfterQueue = false;
         CloseWindowAction = source.CloseWindowAction;
         RunReportEnabled = source.RunReportEnabled;
         RunReportIntervalSeconds = source.RunReportIntervalSeconds;

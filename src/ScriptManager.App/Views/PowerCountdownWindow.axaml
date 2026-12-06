@@ -1,0 +1,40 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:ScriptManager.App.ViewModels"
+        xmlns:loc="using:ScriptManager.Core.Localization"
+        x:Class="ScriptManager.App.Views.PowerCountdownWindow"
+        x:DataType="vm:PowerCountdownViewModel"
+        Width="380"
+        SizeToContent="Height"
+        CanResize="False"
+        CanMinimize="False"
+        CanMaximize="False"
+        ShowInTaskbar="True"
+        Topmost="True"
+        WindowStartupLocation="Manual"
+        WindowDecorations="BorderOnly"
+        Background="{DynamicResource SolidBackgroundFillColorTertiaryBrush}"
+        Icon="/Assets/ok-manager.ico"
+        Title="{Binding Title}">
+
+    <Border BorderBrush="{DynamicResource AccentFillColorDefaultBrush}"
+            BorderThickness="1.5"
+            CornerRadius="8">
+        <StackPanel Margin="20,16,20,18" Spacing="12">
+            <TextBlock Text="{Binding Title}" Classes="section-title" />
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+                <TextBlock Text="{Binding RemainingSeconds}" FontSize="34" FontWeight="SemiBold"
+                           Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                           VerticalAlignment="Center" MinWidth="48" TextAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap" VerticalAlignment="Center" />
+            </Grid>
+            <ProgressBar Minimum="0" Maximum="100" Value="{Binding Progress}" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                <Button Content="{Binding RunNowText}" Command="{Binding RunNowCommand}" />
+                <Button Classes="accent" IsDefault="True"
+                        Content="{Binding [Common_Cancel], Source={x:Static loc:Loc.Instance}}"
+                        Command="{Binding CancelCommand}" />
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Window>

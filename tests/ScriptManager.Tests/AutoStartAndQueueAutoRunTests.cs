@@ -36,7 +36,9 @@ public sealed class AutoStartAndQueueAutoRunTests
         Assert.False(dst.AutoStartWithWindows);
         Assert.Equal(QueueAutoRunMode.After15MinutesIdle, dst.QueueAutoRunMode);
         Assert.Equal("2026-12-02", dst.LastAutoQueueRunLogicalDate);
-        Assert.True(dst.ShutdownAfterQueue);
+        // The old "shut down after the queue" checkbox moves into the scheduling settings.
+        Assert.False(dst.ShutdownAfterQueue);
+        Assert.Equal(PostQueuePowerAction.Shutdown, dst.Scheduling.PowerAction);
     }
 
     [Fact]

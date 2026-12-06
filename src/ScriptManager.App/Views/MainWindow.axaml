@@ -54,6 +54,22 @@
                     </Button>
 
                     <Button Classes="nav-item"
+                            Classes.active="{Binding IsSchedulingSelected}"
+                            Command="{Binding SelectSchedulingCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <TextBlock Text="&#x25F7;" FontSize="15" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding [Nav_Scheduling], Source={x:Static loc:Loc.Instance}}" VerticalAlignment="Center" />
+                            <Border Classes="badge"
+                                    Padding="6,1"
+                                    VerticalAlignment="Center"
+                                    IsVisible="{Binding PowerCountdownVm.IsActive}">
+                                <TextBlock Text="{Binding PowerCountdownVm.RemainingSeconds, StringFormat={}{0}s}" FontSize="11"
+                                           Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                            </Border>
+                        </StackPanel>
+                    </Button>
+
+                    <Button Classes="nav-item"
                             Classes.active="{Binding IsReportsSelected}"
                             Command="{Binding SelectReportsCommand}">
                         <StackPanel Orientation="Horizontal" Spacing="10">

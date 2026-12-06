@@ -17,7 +17,6 @@
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <Button Content="{Binding [Scripts_AddProjectBtn], Source={x:Static loc:Loc.Instance}}"
-                            Classes="accent"
                             Command="{Binding OpenAddProjectCommand}" />
                     <Button Content="{Binding CheckOrUpdateAllButtonText}"
                             Classes.accent="{Binding HasPendingUpdates}"
@@ -28,10 +27,10 @@
             </Grid>
 
             <!-- 执行队列面板 -->
-            <views:QueueView DockPanel.Dock="Bottom"
+            <views:QueueView DockPanel.Dock="Top"
                              DataContext="{Binding Queue}"
                              IsVisible="{Binding $parent[UserControl].((vm:ScriptsViewModel)DataContext).HasProjects}"
-                             Margin="0,12,0,0" />
+                             Margin="0,0,0,16" />
 
             <!-- 配置加载警告 -->
             <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding LoadWarnings}" Margin="0,0,0,10">
@@ -232,41 +231,55 @@
                                                  IsVisible="{Binding IsRunning}"
                                                  Height="4" />
 
-                                    <!-- 操作按钮与状态 -->
+                                    <!-- 状态与次要操作：项目通常随队列运行，单独运行只是低调的文字按钮 -->
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-                                    <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
-                                        <Button Content="{Binding [Common_Start], Source={x:Static loc:Loc.Instance}}"
-                                                Classes="accent"
-                                                Command="{Binding $parent[UserControl].((vm:ScriptsViewModel)DataContext).StartScriptCommand}"
-                                                CommandParameter="{Binding}"
-                                                IsEnabled="{Binding CanStart}" />
-                                        <Button Content="{Binding [Common_Stop], Source={x:Static loc:Loc.Instance}}"
-                                                Command="{Binding $parent[UserControl].((vm:ScriptsViewModel)DataContext).StopScriptCommand}"
-                                                CommandParameter="{Binding}"
-                                                IsEnabled="{Binding CanStop}" />
-                                        <Button Content="{Binding InstallButtonText}"
-                                                IsVisible="{Binding ShowInstallButton}"
-                                                Command="{Binding $parent[UserControl].((vm:ScriptsViewModel)DataContext).InstallOrUpdateCommand}"
-                                                CommandParameter="{Binding}"
-                                                IsEnabled="{Binding !IsBusy}" />
-                                        <Button Content="{Binding [Scripts_RunReport], Source={x:Static loc:Loc.Instance}}"
-                                                ToolTip.Tip="{Binding [Scripts_RunReportTooltip], Source={x:Static loc:Loc.Instance}}"
-                                                Command="{Binding $parent[UserControl].((vm:ScriptsViewModel)DataContext).OpenReportCommand}"
-                                                CommandParameter="{Binding}"
-                                                IsEnabled="{Binding HasReport}" />
-                                        <Button Content="{Binding [Scripts_Uninstall], Source={x:Static loc:Loc.Instance}}"
-                                                ToolTip.Tip="{Binding [Scripts_UninstallTooltip], Source={x:Static loc:Loc.Instance}}"
-                                                Command="{Binding $parent[UserControl].((vm:ScriptsViewModel)DataContext).UninstallProjectCommand}"
-                                                CommandParameter="{Binding}"
-                                                IsEnabled="{Binding CanRemove}" />
-                                    </WrapPanel>
-                                    <TextBlock Grid.Column="1"
-                                               Text="{Binding StatusMessage}"
-                                               Classes="muted"
-                                               MaxWidth="420"
-                                               TextWrapping="Wrap"
-                                               TextAlignment="Right"
-                                               VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding StatusMessage}"
+                                                   Classes="muted"
+                                                   TextWrapping="Wrap"
+                                                   VerticalAlignment="Center" />
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                            <Button Content="{Binding InstallButtonText}"
+                                                    IsVisible="{Binding ShowInstallButton}"
+                                                    Padding="10,4" FontSize="12"
+                                                    Command="{Binding $parent[UserControl].((vm:ScriptsViewModel)DataContext).InstallOrUpdateCommand}"
+                                                    CommandParameter="{Binding}"
+                                                    IsEnabled="{Binding !IsBusy}" />
+                                            <Button Classes="ghost"
+                                                    IsVisible="{Binding CanStop}"
+                                                    Command="{Binding $parent[UserControl].((vm:ScriptsViewModel)DataContext).StopScriptCommand}"
+                                                    CommandParameter="{Binding}">
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <TextBlock Text="&#x25A0;" FontSize="10" VerticalAlignment="Center" />
+                                                    <TextBlock Text="{Binding [Common_Stop], Source={x:Static loc:Loc.Instance}}" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Button Classes="ghost"
+                                                    IsVisible="{Binding !CanStop}"
+                                                    IsEnabled="{Binding CanStart}"
+                                                    ToolTip.Tip="{Binding [Scripts_RunAloneTip], Source={x:Static loc:Loc.Instance}}"
+                                                    Command="{Binding $parent[UserControl].((vm:ScriptsViewModel)DataContext).StartScriptCommand}"
+                                                    CommandParameter="{Binding}">
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <TextBlock Text="&#x25B7;" FontSize="11" VerticalAlignment="Center" />
+                                                    <TextBlock Text="{Binding [Scripts_RunAlone], Source={x:Static loc:Loc.Instance}}" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Button Classes="ghost" Content="&#x22EF;" FontSize="16" Padding="10,0"
+                                                    ToolTip.Tip="{Binding [Scripts_More], Source={x:Static loc:Loc.Instance}}">
+                                                <Button.Flyout>
+                                                    <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                                        <MenuItem Header="{Binding [Scripts_RunReport], Source={x:Static loc:Loc.Instance}}"
+                                                                  ToolTip.Tip="{Binding [Scripts_RunReportTooltip], Source={x:Static loc:Loc.Instance}}"
+                                                                  IsEnabled="{Binding HasReport}"
+                                                                  Click="OnOpenReportClick" />
+                                                        <MenuItem Header="{Binding [Scripts_Uninstall], Source={x:Static loc:Loc.Instance}}"
+                                                                  ToolTip.Tip="{Binding [Scripts_UninstallTooltip], Source={x:Static loc:Loc.Instance}}"
+                                                                  IsEnabled="{Binding CanRemove}"
+                                                                  Click="OnUninstallClick" />
+                                                    </MenuFlyout>
+                                                </Button.Flyout>
+                                            </Button>
+                                        </StackPanel>
                                     </Grid>
                                 </StackPanel>
                             </Border>

@@ -16,26 +16,23 @@ public sealed record QueueAutoRunOption(QueueAutoRunMode Mode, string Label)
 /// </summary>
 public partial class QueueViewModel : ViewModelBase
 {
-    private bool _suppressOptionEvents;
-
-    public QueueViewModel()
+    public QueueViewModel(PowerCountdownViewModel countdown)
     {
+        Countdown = countdown;
         _queueStatusText = Loc.Get("Queue_Idle");
-        _autoRunOptions = BuildAutoRunOptions();
-        _selectedAutoRunOption = _autoRunOptions[0];
     }
 
-    private static IReadOnlyList<QueueAutoRunOption> BuildAutoRunOptions() => new[]
-    {
-        new QueueAutoRunOption(QueueAutoRunMode.Never, Loc.Get("Queue_AutoRun_Never")),
-        new QueueAutoRunOption(QueueAutoRunMode.ImmediateOnStart, Loc.Get("Queue_AutoRun_Immediate")),
-        new QueueAutoRunOption(QueueAutoRunMode.After15MinutesOnStart, Loc.Get("Queue_AutoRun_After15Min")),
-        new QueueAutoRunOption(QueueAutoRunMode.After1HourOnStart, Loc.Get("Queue_AutoRun_After1Hour")),
-        new QueueAutoRunOption(QueueAutoRunMode.After15MinutesIdle, Loc.Get("Queue_AutoRun_After15MinIdle"))
-    };
+    /// <summary>The countdown before the post-queue power action.</summary>
+    public PowerCountdownViewModel Countdown { get; }
 
-    private static QueueAutoRunOption FindAutoRunOption(IReadOnlyList<QueueAutoRunOption> options, QueueAutoRunMode mode)
-        => options.FirstOrDefault(o => o.Mode == mode) ?? options[0];
+    /// <summary>The next automatic run and the action after the queue, from the scheduling page.</summary>
+    [ObservableProperty]
+    private string _scheduleSummaryText = string.Empty;
+
+    public Action? OpenSchedulingHandler { get; set; }
+
+    [RelayCommand]
+    private void OpenScheduling() => OpenSchedulingHandler?.Invoke();
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanStartQueue))]
@@ -54,17 +51,6 @@ public partial class QueueViewModel : ViewModelBase
     [ObservableProperty]
     private string _queueStatusText;
 
-    [ObservableProperty]
-    private IReadOnlyList<QueueAutoRunOption> _autoRunOptions;
-
-    [ObservableProperty]
-    private QueueAutoRunOption _selectedAutoRunOption;
-
-    [ObservableProperty]
-    private bool _shutdownAfterQueue;
-
-    public QueueAutoRunMode AutoRunMode => SelectedAutoRunOption?.Mode ?? QueueAutoRunMode.Never;
-
     public bool CanStartQueue => !IsQueueRunning && PendingCount > 0;
 
     public string QueuedCountText => QueuedCount == 0
@@ -75,49 +61,8 @@ public partial class QueueViewModel : ViewModelBase
                 ? Loc.Format("Queue_PendingAndSkipped", QueuedCount, PendingCount, QueuedCount - PendingCount)
                 : Loc.Format("Queue_QueuedOrder", QueuedCount);
 
-    public event Action<QueueAutoRunMode>? AutoRunModeChanged;
-    public event Action<bool>? ShutdownAfterQueueChanged;
-
-    partial void OnSelectedAutoRunOptionChanged(QueueAutoRunOption value)
-    {
-        if (value is null || _suppressOptionEvents) return;
-        AutoRunModeChanged?.Invoke(value.Mode);
-    }
-
-    partial void OnShutdownAfterQueueChanged(bool value)
-    {
-        if (_suppressOptionEvents) return;
-        ShutdownAfterQueueChanged?.Invoke(value);
-    }
-
-    public void ApplyLoadedState(QueueAutoRunMode mode, bool shutdownAfterQueue)
-    {
-        _suppressOptionEvents = true;
-        try
-        {
-            SelectedAutoRunOption = FindAutoRunOption(AutoRunOptions, mode);
-            ShutdownAfterQueue = shutdownAfterQueue;
-        }
-        finally
-        {
-            _suppressOptionEvents = false;
-        }
-    }
-
     public void RefreshLocalization()
     {
-        _suppressOptionEvents = true;
-        try
-        {
-            var currentMode = AutoRunMode;
-            AutoRunOptions = BuildAutoRunOptions();
-            SelectedAutoRunOption = FindAutoRunOption(AutoRunOptions, currentMode);
-        }
-        finally
-        {
-            _suppressOptionEvents = false;
-        }
-
         OnPropertyChanged(nameof(QueuedCountText));
         if (!IsQueueRunning)
         {

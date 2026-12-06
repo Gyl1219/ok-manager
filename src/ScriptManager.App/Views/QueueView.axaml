@@ -5,44 +5,61 @@
              x:Class="ScriptManager.App.Views.QueueView"
              x:DataType="vm:QueueViewModel">
 
-    <!-- 执行队列栏（嵌入在项目管理页底部）；队列内容由各项目卡片的下拉框决定 -->
-    <Border Classes="card" Padding="14,10">
+    <!-- The run queue: the main action of the project page. Which projects run is set by each card's switch. -->
+    <Border Classes="card queue-hero" Padding="16,14">
         <StackPanel Spacing="10">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                <StackPanel Spacing="2" VerticalAlignment="Center">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+                <Panel VerticalAlignment="Center">
+                    <Button Classes="accent queue-start"
+                            Command="{Binding StartQueueCommand}"
+                            IsEnabled="{Binding CanStartQueue}"
+                            IsVisible="{Binding !IsQueueRunning}"
+                            ToolTip.Tip="{Binding [Queue_StartTip], Source={x:Static loc:Loc.Instance}}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Text="&#x25B6;" FontSize="13" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding [Queue_StartBtn], Source={x:Static loc:Loc.Instance}}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="queue-start"
+                            Command="{Binding StopQueueCommand}"
+                            IsVisible="{Binding IsQueueRunning}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Text="&#x25A0;" FontSize="13" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding [Queue_StopBtn], Source={x:Static loc:Loc.Instance}}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </Panel>
+
+                <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal" Spacing="10">
                         <TextBlock Text="{Binding [Queue_Title], Source={x:Static loc:Loc.Instance}}" Classes="section-title" VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding QueuedCountText}" Classes="muted" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding QueuedCountText}" Classes="muted" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                     <TextBlock Text="{Binding QueueStatusText}" Classes="muted" TextWrapping="Wrap" />
-                </StackPanel>
-
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <Button Content="{Binding [Queue_StartBtn], Source={x:Static loc:Loc.Instance}}"
-                            Classes="accent"
-                            Command="{Binding StartQueueCommand}"
-                            IsEnabled="{Binding CanStartQueue}" />
-                    <Button Content="{Binding [Common_Stop], Source={x:Static loc:Loc.Instance}}"
-                            Command="{Binding StopQueueCommand}"
-                            IsEnabled="{Binding IsQueueRunning}" />
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock Text="&#x25F7;" FontSize="13" Opacity="0.72" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding ScheduleSummaryText}" Classes="muted"
+                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        <Button Classes="link" FontSize="12"
+                                Content="{Binding [Queue_EditSchedule], Source={x:Static loc:Loc.Instance}}"
+                                Command="{Binding OpenSchedulingCommand}" />
+                    </StackPanel>
                 </StackPanel>
             </Grid>
 
-            <WrapPanel Orientation="Horizontal" ItemSpacing="16" LineSpacing="8">
-                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding [Queue_AutoRunLabel], Source={x:Static loc:Loc.Instance}}"
-                               Classes="muted"
-                               VerticalAlignment="Center" />
-                    <ComboBox MinWidth="220"
-                              ItemsSource="{Binding AutoRunOptions}"
-                              SelectedItem="{Binding SelectedAutoRunOption}"
-                              ToolTip.Tip="{Binding [Queue_AutoRunTooltip], Source={x:Static loc:Loc.Instance}}" />
-                </StackPanel>
-
-                <CheckBox Content="{Binding [Queue_ShutdownAfterDone], Source={x:Static loc:Loc.Instance}}"
-                          IsChecked="{Binding ShutdownAfterQueue}"
-                          VerticalAlignment="Center" />
-            </WrapPanel>
+            <Border IsVisible="{Binding Countdown.IsActive}"
+                    Background="{DynamicResource SubtleFillColorSecondaryBrush}"
+                    BorderBrush="{DynamicResource AccentFillColorDefaultBrush}"
+                    BorderThickness="1" CornerRadius="8" Padding="12,8">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                    <TextBlock Text="{Binding Countdown.Text}" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                        <Button Content="{Binding Countdown.RunNowText}" Command="{Binding Countdown.RunNowCommand}" />
+                        <Button Classes="accent" Content="{Binding [Common_Cancel], Source={x:Static loc:Loc.Instance}}"
+                                Command="{Binding Countdown.CancelCommand}" />
+                    </StackPanel>
+                </Grid>
+            </Border>
         </StackPanel>
     </Border>
 </UserControl>
