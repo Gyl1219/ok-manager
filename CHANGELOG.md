@@ -3,6 +3,11 @@
 Each release has a `## vX.Y.Z (YYYY-MM-DD)` section. The release workflow copies the section of the
 tagged version into the GitHub release notes, and OK-Manager shows it as the update notes.
 
+## v0.1.20 (2026-12-06)
+- Added ALAS (AzurLaneAutoScript, Azur Lane). The queue runs every due task and ends the run once the scheduler goes idle.
+- Fixed MAA still showing an update after it updated itself in its own app: the installed version is now read from MAA's files.
+- Child Session sign-in now stops with a clear message when the Windows account has no password and Windows blocks blank-password logons; when allowed, a blank password is passed through.
+
 ## v0.1.19 (2026-12-06)
 - Added M9A (Reverse: 1999). The queue runs the current instance's tasks with `--autostart --quit-after-run` and exits when done.
 - Added NIKKEAutoScript (NKAS, GODDESS OF VICTORY: NIKKE). The queue runs every due task and ends the run once the scheduler goes idle.
