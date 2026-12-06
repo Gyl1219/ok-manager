@@ -87,7 +87,8 @@ public sealed class MirrorChyanService : IDisposable
             Sha256 = string.IsNullOrWhiteSpace(data.Sha256) ? null : data.Sha256,
             Channel = data.Channel,
             FileSize = data.FileSize ?? 0,
-            ReleaseNote = data.ReleaseNote
+            ReleaseNote = data.ReleaseNote,
+            IsIncremental = string.Equals(data.UpdateType, "incremental", StringComparison.OrdinalIgnoreCase)
         };
     }
 
@@ -118,7 +119,8 @@ public sealed class MirrorChyanService : IDisposable
             AssetDownloadUrl = data.Url,
             AssetSizeBytes = data.FileSize,
             IsPrerelease = !string.Equals(data.Channel, "stable", StringComparison.OrdinalIgnoreCase),
-            Sha256 = data.Sha256
+            Sha256 = data.Sha256,
+            IsIncremental = data.IsIncremental
         };
     }
 
@@ -185,6 +187,7 @@ public sealed class MirrorChyanService : IDisposable
         [JsonPropertyName("channel")] public string? Channel { get; set; }
         [JsonPropertyName("filesize")] public long? FileSize { get; set; }
         [JsonPropertyName("release_note")] public string? ReleaseNote { get; set; }
+        [JsonPropertyName("update_type")] public string? UpdateType { get; set; }
     }
 }
 
@@ -197,4 +200,7 @@ public sealed class MirrorChyanLatestResult
     public string? Channel { get; init; }
     public long FileSize { get; init; }
     public string? ReleaseNote { get; init; }
+
+    /// <summary>MirrorChyan sent an incremental package (update_type "incremental") for the given current_version.</summary>
+    public bool IsIncremental { get; init; }
 }

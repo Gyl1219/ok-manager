@@ -118,6 +118,31 @@ public sealed class ReleaseResolverService
             _ => _gitHub.CheckLatestReleaseAsync(manifest, cancellationToken)
         };
 
+    /// <summary>
+    /// For a project installed from MirrorChyan, asks MirrorChyan for an incremental package from
+    /// <paramref name="installedVersion"/> to the latest version. Returns null when MirrorChyan only
+    /// has the full package (not every update has an incremental one), the project does not come
+    /// from MirrorChyan, or the request fails; the caller then downloads the full package.
+    /// </summary>
+    public async Task<ReleaseInfo?> TryCheckIncrementalReleaseAsync(
+        ScriptManifest manifest,
+        string? installedVersion,
+        CancellationToken cancellationToken = default)
+    {
+        if (manifest.Source.Type != DownloadSourceType.MirrorChyan || string.IsNullOrWhiteSpace(installedVersion))
+            return null;
+
+        try
+        {
+            var release = await _mirrorChyan.CheckLatestReleaseAsync(manifest, installedVersion, cancellationToken).ConfigureAwait(false);
+            return release.IsIncremental ? release : null;
+        }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            return null;
+        }
+    }
+
     private async Task<ReleaseInfo> CheckLocalLatestReleaseAsync(
         ScriptManifest manifest,
         CancellationToken cancellationToken)

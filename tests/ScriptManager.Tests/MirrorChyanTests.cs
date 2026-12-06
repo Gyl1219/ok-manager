@@ -78,6 +78,23 @@ public sealed class MirrorChyanTests
         Assert.Contains("CDK", ex.Message);
     }
 
+    [Theory]
+    [InlineData("incremental", true)]
+    [InlineData("full", false)]
+    [InlineData(null, false)]
+    public async Task CheckLatest_ReadsUpdateType(string? updateType, bool incremental)
+    {
+        var type = updateType is null ? "" : $",\"update_type\":\"{updateType}\"";
+        var body = "{\"code\":0,\"msg\":\"\",\"data\":{\"version_name\":\"v2.0.0\",\"url\":\"https://example.invalid/p.7z\",\"channel\":\"stable\",\"filesize\":10" + type + "}}";
+        using var http = new HttpClient(new StubHandler(body));
+        using var service = new MirrorChyanService(() => "cdk", http);
+
+        var release = await service.CheckLatestReleaseAsync(OkwwManifest(), currentVersion: "v1.0.0");
+
+        Assert.Equal(incremental, release.IsIncremental);
+        Assert.Equal("v2.0.0", release.TagName);
+    }
+
     /// <summary>
     /// Live check against the real API using the test-only CDK in the git-ignored
     /// mirrorchyan.local.json at the repo root. Does nothing when that file is absent.

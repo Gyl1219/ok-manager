@@ -90,6 +90,113 @@ public sealed class ManifestAndInstallerTests : IDisposable
             () => InstallerService.ExtractArchiveAsync(maliciousZip, safeDir, stripTopLevelDirectory: false));
     }
 
+    private static void WriteZip(string zipPath, params (string Name, string Content)[] entries)
+    {
+        using var archive = ZipFile.Open(zipPath, ZipArchiveMode.Create);
+        foreach (var (name, content) in entries)
+        {
+            using var writer = new StreamWriter(archive.CreateEntry(name).Open());
+            writer.Write(content);
+        }
+    }
+
+    [Fact]
+    public async Task Extraction_OverwritesHiddenSystemAndReadOnlyFiles()
+    {
+        // ALAS updates failed on toolkit\Git\dev\fd: Windows refuses to overwrite a hidden or
+        // system file (and any read-only file) with "Access to the path is denied".
+        var installDir = Path.Combine(_tempRoot, "alas");
+        var fd = Path.Combine(installDir, "toolkit", "Git", "dev", "fd");
+        Directory.CreateDirectory(Path.GetDirectoryName(fd)!);
+        File.WriteAllText(fd, "old");
+        File.SetAttributes(fd, FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReadOnly);
+        Assert.Throws<UnauthorizedAccessException>(() => new FileStream(fd, FileMode.Create).Dispose());
+
+        var zipPath = Path.Combine(_tempRoot, "alas.zip");
+        WriteZip(zipPath, ("AzurLaneAutoScript/toolkit/Git/dev/fd", "new"), ("AzurLaneAutoScript/alas.py", "py"));
+
+        await InstallerService.ExtractArchiveAsync(zipPath, installDir, stripTopLevelDirectory: true);
+
+        Assert.Equal("new", File.ReadAllText(fd));
+        Assert.False(File.GetAttributes(fd).HasFlag(FileAttributes.ReadOnly));
+    }
+
+    [Fact]
+    public void ApplyArchiveAttributes_RestoresHiddenAndSystemButNotReadOnly()
+    {
+        var path = Path.Combine(_tempRoot, "fd");
+        File.WriteAllText(path, "!<symlink>");
+
+        InstallerService.ApplyArchiveAttributes(
+            path, (int)(FileAttributes.System | FileAttributes.Hidden | FileAttributes.ReadOnly));
+
+        var attributes = File.GetAttributes(path);
+        Assert.True(attributes.HasFlag(FileAttributes.System));
+        Assert.True(attributes.HasFlag(FileAttributes.Hidden));
+        Assert.False(attributes.HasFlag(FileAttributes.ReadOnly));
+        File.SetAttributes(path, FileAttributes.Normal);
+    }
+
+    [Fact]
+    public async Task IncrementalPackage_AppliesChangesJson()
+    {
+        var installDir = Path.Combine(_tempRoot, "app");
+        Directory.CreateDirectory(Path.Combine(installDir, "old"));
+        Directory.CreateDirectory(Path.Combine(installDir, "keep"));
+        File.WriteAllText(Path.Combine(installDir, "a.txt"), "v1");
+        File.WriteAllText(Path.Combine(installDir, "old", "b.txt"), "v1");
+        File.WriteAllText(Path.Combine(installDir, "keep", "user.txt"), "user data");
+        File.WriteAllText(Path.Combine(installDir, "unchanged.txt"), "v1");
+
+        var package = Path.Combine(_tempRoot, "app-v2.zip");
+        WriteZip(package,
+            ("changes.json", """{"modified":["a.txt"],"added":["new/d.txt"],"deleted":["old/b.txt","gone.txt"],"added_dir":["new","empty"],"deleted_dir":["old","keep"]}"""),
+            ("a.txt", "v2"),
+            ("new/d.txt", "v2"));
+
+        await InstallerService.ApplyIncrementalPackageAsync(package, installDir);
+
+        Assert.Equal("v2", File.ReadAllText(Path.Combine(installDir, "a.txt")));
+        Assert.Equal("v2", File.ReadAllText(Path.Combine(installDir, "new", "d.txt")));
+        Assert.Equal("v1", File.ReadAllText(Path.Combine(installDir, "unchanged.txt")));
+        Assert.False(Directory.Exists(Path.Combine(installDir, "old")));
+        Assert.True(Directory.Exists(Path.Combine(installDir, "empty")));
+        // A listed folder that still holds files is kept.
+        Assert.Equal("user data", File.ReadAllText(Path.Combine(installDir, "keep", "user.txt")));
+        Assert.False(File.Exists(Path.Combine(installDir, InstallerService.IncrementalChangesFileName)));
+        Assert.False(Directory.Exists(Path.Combine(_tempRoot, "app-v2.incremental")));
+    }
+
+    [Fact]
+    public async Task IncrementalPackage_RejectsPathsOutsideTheInstallFolderBeforeChangingAnything()
+    {
+        var installDir = Path.Combine(_tempRoot, "app");
+        Directory.CreateDirectory(installDir);
+        File.WriteAllText(Path.Combine(installDir, "a.txt"), "v1");
+        var outside = Path.Combine(_tempRoot, "outside.txt");
+        File.WriteAllText(outside, "keep");
+
+        var package = Path.Combine(_tempRoot, "evil.zip");
+        WriteZip(package,
+            ("changes.json", """{"modified":["a.txt"],"deleted":["../outside.txt"]}"""),
+            ("a.txt", "v2"));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => InstallerService.ApplyIncrementalPackageAsync(package, installDir));
+        Assert.Equal("v1", File.ReadAllText(Path.Combine(installDir, "a.txt")));
+        Assert.True(File.Exists(outside));
+    }
+
+    [Fact]
+    public async Task IncrementalPackage_WithoutChangesJsonFails()
+    {
+        var installDir = Path.Combine(_tempRoot, "app");
+        var package = Path.Combine(_tempRoot, "bad.zip");
+        WriteZip(package, ("a.txt", "v2"));
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => InstallerService.ApplyIncrementalPackageAsync(package, installDir));
+        Assert.Contains("changes.json", ex.Message);
+    }
+
     [Fact]
     public void InstallerArgs_ReplacesPlaceholdersCorrectly()
     {

@@ -189,6 +189,13 @@ public sealed class ReleaseInfo
     public string? Sha256 { get; init; }
 
     /// <summary>
+    /// True for a MirrorChyan incremental package: only the files changed since the installed
+    /// version, plus a changes.json listing deletions. It may only be applied over that version.
+    /// </summary>
+    [JsonIgnore]
+    public bool IsIncremental { get; init; }
+
+    /// <summary>
     /// The download source that produced this release when resolved dynamically (e.g. for a Local install).
     /// </summary>
     [JsonIgnore]

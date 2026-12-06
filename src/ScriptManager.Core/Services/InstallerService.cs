@@ -81,8 +81,16 @@ public sealed class InstallerService : IDisposable
             _logs.LogInfo(manifest.Id, "安装包 SHA-256 校验通过。", "安装器");
         }
 
-        await InstallLocalPackageAsync(manifest, packagePath, installDir, progress, cancellationToken)
-            .ConfigureAwait(false);
+        if (release.IsIncremental)
+        {
+            _logs.LogInfo(manifest.Id, $"正在应用 Mirror酱 增量更新包（{release.TagName}）...", "安装器");
+            await ApplyIncrementalPackageAsync(packagePath, installDir, progress, cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            await InstallLocalPackageAsync(manifest, packagePath, installDir, progress, cancellationToken)
+                .ConfigureAwait(false);
+        }
 
         var exePath = _paths.ResolveExecutablePath(manifest);
         if (!File.Exists(exePath))
@@ -356,7 +364,10 @@ public sealed class InstallerService : IDisposable
             if (!string.IsNullOrWhiteSpace(targetDir))
                 Directory.CreateDirectory(targetDir);
 
+            PrepareTargetFile(targetPath);
             entry.ExtractToFile(targetPath, overwrite: true);
+            // Entries made on Windows keep their DOS attributes in the low byte.
+            ApplyArchiveAttributes(targetPath, entry.ExternalAttributes & 0xFF);
 
             if (i % 10 == 0 || i == fileEntries.Count - 1)
             {
@@ -406,10 +417,12 @@ public sealed class InstallerService : IDisposable
             if (!string.IsNullOrWhiteSpace(targetDir))
                 Directory.CreateDirectory(targetDir);
 
+            PrepareTargetFile(targetPath);
             using (var output = new FileStream(targetPath, FileMode.Create, FileAccess.Write, FileShare.None))
             {
                 reader.WriteEntryTo(output);
             }
+            ApplyArchiveAttributes(targetPath, entry.Attrib);
 
             done++;
             if (done % 200 == 0 || done == total)
@@ -487,6 +500,196 @@ public sealed class InstallerService : IDisposable
         }
 
         return normalized.Replace('/', Path.DirectorySeparatorChar);
+    }
+
+    public const string IncrementalChangesFileName = "changes.json";
+
+    private sealed class IncrementalChanges
+    {
+        [System.Text.Json.Serialization.JsonPropertyName("added")] public List<string>? Added { get; set; }
+        [System.Text.Json.Serialization.JsonPropertyName("modified")] public List<string>? Modified { get; set; }
+        [System.Text.Json.Serialization.JsonPropertyName("deleted")] public List<string>? Deleted { get; set; }
+        [System.Text.Json.Serialization.JsonPropertyName("added_dir")] public List<string>? AddedDir { get; set; }
+        [System.Text.Json.Serialization.JsonPropertyName("deleted_dir")] public List<string>? DeletedDir { get; set; }
+    }
+
+    /// <summary>
+    /// Applies a MirrorChyan incremental package (https://github.com/MirrorChyan/docs/blob/main/Incremental.md):
+    /// extracts it to a temporary folder, checks every path in it and in its changes.json, deletes
+    /// the files and then the empty folders that changes.json lists, and copies the added and
+    /// modified files over <paramref name="installDirectory"/>. Folders that still hold files are
+    /// kept, so user data is never deleted recursively.
+    /// </summary>
+    public static async Task ApplyIncrementalPackageAsync(
+        string packagePath,
+        string installDirectory,
+        IProgress<InstallProgressReport>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        var stagingDir = Path.Combine(
+            Path.GetDirectoryName(Path.GetFullPath(packagePath))!,
+            Path.GetFileNameWithoutExtension(packagePath) + ".incremental");
+        if (Directory.Exists(stagingDir))
+            Directory.Delete(stagingDir, recursive: true);
+
+        try
+        {
+            await ExtractArchiveAsync(packagePath, stagingDir, stripTopLevelDirectory: false, progress, cancellationToken)
+                .ConfigureAwait(false);
+
+            await Task.Run(() => ApplyExtractedIncrementalPackage(stagingDir, installDirectory, progress, cancellationToken), cancellationToken)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            try { Directory.Delete(stagingDir, recursive: true); } catch { /* best effort */ }
+        }
+    }
+
+    private static void ApplyExtractedIncrementalPackage(
+        string stagingDir,
+        string installDirectory,
+        IProgress<InstallProgressReport>? progress,
+        CancellationToken cancellationToken)
+    {
+        // changes.json sits at the package root; tolerate one wrapping folder.
+        var packageRoot = stagingDir;
+        if (!File.Exists(Path.Combine(packageRoot, IncrementalChangesFileName)))
+        {
+            var dirs = Directory.GetDirectories(stagingDir);
+            if (Directory.GetFiles(stagingDir).Length == 0 && dirs.Length == 1
+                && File.Exists(Path.Combine(dirs[0], IncrementalChangesFileName)))
+                packageRoot = dirs[0];
+            else
+                throw new InvalidOperationException($"增量更新包中缺少 {IncrementalChangesFileName}。");
+        }
+
+        var changesPath = Path.Combine(packageRoot, IncrementalChangesFileName);
+        var changes = System.Text.Json.JsonSerializer.Deserialize<IncrementalChanges>(File.ReadAllText(changesPath))
+            ?? throw new InvalidOperationException($"无法解析增量更新包中的 {IncrementalChangesFileName}。");
+
+        var installFull = Path.GetFullPath(installDirectory);
+        Directory.CreateDirectory(installFull);
+
+        // Check every path before touching the install directory.
+        var deletedFiles = (changes.Deleted ?? []).Select(p => SafeCombineChangePath(installFull, p)).ToList();
+        var deletedDirs = (changes.DeletedDir ?? []).Select(p => SafeCombineChangePath(installFull, p)).ToList();
+        var addedDirs = (changes.AddedDir ?? []).Select(p => SafeCombineChangePath(installFull, p)).ToList();
+        foreach (var p in (changes.Added ?? []).Concat(changes.Modified ?? []))
+            SafeCombineChangePath(installFull, p);
+
+        var packageFiles = Directory.EnumerateFiles(packageRoot, "*", SearchOption.AllDirectories)
+            .Where(f => !string.Equals(Path.GetFullPath(f), Path.GetFullPath(changesPath), StringComparison.OrdinalIgnoreCase))
+            .Select(f => (Source: f, Target: SafeCombine(installFull, Path.GetRelativePath(packageRoot, f))))
+            .ToList();
+
+        progress?.Report(new InstallProgressReport("应用增量更新", 90, Detail: $"删除 {deletedFiles.Count} 个文件"));
+        foreach (var path in deletedFiles)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (Directory.Exists(path))
+                continue; // listed as a file but is a folder: leave it, folders go through deleted_dir
+            if (!File.Exists(path))
+                continue;
+            PrepareTargetFile(path);
+            File.Delete(path);
+        }
+
+        foreach (var dir in deletedDirs.OrderByDescending(d => d.Length))
+        {
+            if (Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any())
+                Directory.Delete(dir);
+        }
+
+        foreach (var dir in addedDirs)
+            Directory.CreateDirectory(dir);
+
+        for (var i = 0; i < packageFiles.Count; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var (source, target) = packageFiles[i];
+            var targetDir = Path.GetDirectoryName(target);
+            if (!string.IsNullOrEmpty(targetDir))
+                Directory.CreateDirectory(targetDir);
+            PrepareTargetFile(target);
+            File.Copy(source, target, overwrite: true);
+
+            if (i % 200 == 0 || i == packageFiles.Count - 1)
+            {
+                var pct = 90.0 + (double)(i + 1) / Math.Max(1, packageFiles.Count) * 8.0;
+                progress?.Report(new InstallProgressReport("应用增量更新", pct, Detail: $"{i + 1}/{packageFiles.Count} 个文件"));
+            }
+        }
+    }
+
+    /// <summary>A changes.json path ("/"-separated, relative to the install root) as a full path inside it.</summary>
+    private static string SafeCombineChangePath(string installFull, string relativePath)
+    {
+        if (string.IsNullOrWhiteSpace(relativePath) || Path.IsPathRooted(relativePath)
+            || relativePath.Contains(':') || relativePath.StartsWith("//") || relativePath.StartsWith(@"\\"))
+            throw new InvalidOperationException($"增量更新包中的路径无效: '{relativePath}'。");
+        return SafeCombine(installFull, relativePath.Replace('/', Path.DirectorySeparatorChar));
+    }
+
+    private const FileAttributes BlockingAttributes =
+        FileAttributes.ReadOnly | FileAttributes.Hidden | FileAttributes.System;
+
+    /// <summary>
+    /// Makes an existing file at <paramref name="path"/> replaceable. Windows refuses to overwrite a
+    /// read-only file, and a hidden or system file unless the new file has the same attributes, with
+    /// "Access to the path is denied" (e.g. MSYS symlink files such as Git's <c>devd</c> in ALAS's
+    /// toolkit). A symbolic link or junction is removed so the package's file replaces the link
+    /// itself instead of being written through it.
+    /// </summary>
+    public static void PrepareTargetFile(string path)
+    {
+        FileSystemInfo existing;
+        if (File.Exists(path))
+            existing = new FileInfo(path);
+        else if (Directory.Exists(path))
+            existing = new DirectoryInfo(path);
+        else
+            return;
+
+        if (existing.Attributes.HasFlag(FileAttributes.ReparsePoint))
+        {
+            if ((existing.Attributes & BlockingAttributes) != 0)
+                existing.Attributes &= ~BlockingAttributes;
+            existing.Delete();
+            return;
+        }
+
+        if (existing is DirectoryInfo)
+            throw new IOException($"Cannot replace the folder '{path}' with a file from the package.");
+
+        if ((existing.Attributes & BlockingAttributes) != 0)
+            existing.Attributes &= ~BlockingAttributes;
+    }
+
+    /// <summary>
+    /// Restores the hidden and system attributes stored in the archive. MSYS / Git for Windows only
+    /// treats a file such as <c>devd</c> as a symbolic link when it has the system attribute.
+    /// Read-only is not restored so later updates and uninstalls can replace or delete the file.
+    /// </summary>
+    public static void ApplyArchiveAttributes(string path, int? archiveAttributes)
+    {
+        if (archiveAttributes is not { } raw)
+            return;
+
+        var wanted = (FileAttributes)raw & (FileAttributes.Hidden | FileAttributes.System);
+        if (wanted == 0)
+            return;
+
+        try
+        {
+            File.SetAttributes(path, File.GetAttributes(path) | wanted);
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
     }
 
     private static string SafeCombine(string destinationFull, string relativePath)

@@ -523,7 +523,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
-    /// <summary>Set by the main window: shows the modal install window and completes when it closes.</summary>
+    /// <summary>Set by the main window: shows the install window (main window content disabled) and completes when it closes.</summary>
     public Func<InstallDialogViewModel, Task>? ShowInstallDialogHandler { get; set; }
 
     /// <summary>Set by the main window: shows a modal single-button alert (title, message).</summary>
@@ -590,9 +590,32 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                     ? known
                     : await _releaseService.CheckLatestReleaseAsync(item.Manifest, ct);
                 item.LatestRelease = release;
-                var installManifest = _releaseService.CreateInstallManifest(item.Manifest, release);
-                dialog.SetStage(Loc.Format("Main_PreparingDownload", release.TagName));
-                await _installerService.InstallAsync(installManifest, release, progress, ct);
+
+                // Updating a MirrorChyan install: download only the changed files when MirrorChyan has
+                // an incremental package from the installed version; otherwise the full package above.
+                // The incremental release is used for this install only, never kept as LatestRelease.
+                var toInstall = release;
+                if (item.IsInstalled && item.HasUpdate
+                    && await _releaseService.TryCheckIncrementalReleaseAsync(item.Manifest, item.InstalledVersion, ct) is { } incremental
+                    && string.Equals(incremental.TagName, release.TagName, StringComparison.OrdinalIgnoreCase))
+                {
+                    _logHub.LogInfo(item.Id, $"使用 Mirror酱 增量更新包：{item.InstalledVersion} → {incremental.TagName}。", "安装器");
+                    toInstall = incremental;
+                }
+
+                var installManifest = _releaseService.CreateInstallManifest(item.Manifest, toInstall);
+                dialog.SetStage(Loc.Format("Main_PreparingDownload", toInstall.TagName));
+                try
+                {
+                    await _installerService.InstallAsync(installManifest, toInstall, progress, ct);
+                }
+                catch (Exception ex) when (toInstall.IsIncremental && ex is not OperationCanceledException)
+                {
+                    // As MirrorChyan recommends, fall back to the full package when an incremental update fails.
+                    _logHub.LogWarning(item.Id, $"增量更新失败（{ex.Message}），改为下载完整安装包。", "安装器");
+                    installManifest = _releaseService.CreateInstallManifest(item.Manifest, release);
+                    await _installerService.InstallAsync(installManifest, release, progress, ct);
+                }
                 installedVersion = release.TagName;
             }
 

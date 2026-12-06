@@ -3,7 +3,7 @@ using ScriptManager.App.ViewModels;
 
 namespace ScriptManager.App.Views;
 
-/// <summary>Modal window shown while a project downloads and installs; blocks the main window.</summary>
+/// <summary>Window shown while a project downloads and installs; the main window's content is disabled meanwhile.</summary>
 public partial class InstallProgressWindow : Window
 {
     private bool _closeRequested;
