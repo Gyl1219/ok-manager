@@ -3,6 +3,12 @@
 Each release has a `## vX.Y.Z (YYYY-MM-DD)` section. The release workflow copies the section of the
 tagged version into the GitHub release notes, and OK-Manager shows it as the update notes.
 
+## v0.1.19 (2026-12-06)
+- Added M9A (Reverse: 1999). The queue runs the current instance's tasks with `--autostart --quit-after-run` and exits when done.
+- Added NIKKEAutoScript (NKAS, GODDESS OF VICTORY: NIKKE). The queue runs every due task and ends the run once the scheduler goes idle.
+- Added the `queueCompletionPattern` manifest field: on a queue run, an output line matching it stops the program and counts the run as successful.
+- Updated the Baidu Netdisk and Quark Netdisk links for the projects and for the OK-Manager installer.
+
 ## v0.1.18 (2026-12-05)
 - Added a restart confirmation dialog after Child Session One-Click Repair succeeds, allowing users to restart Windows immediately.
 - Prompt to run One-Click Repair automatically on the first Child Session failure when environment repair is needed, and clarified repair hints to explicitly point to "Child Session -> One-Click Repair".
