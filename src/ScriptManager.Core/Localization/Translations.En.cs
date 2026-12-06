@@ -301,7 +301,15 @@ internal static partial class Translations
         ["Child_CredMessageAzureAd"] = "Enter your work or school account password (not Windows Hello PIN) to sign in to the local Child Session.",
         ["Child_CredCaptionLocal"] = "OK-Manager — Local Account Sign-In",
         ["Child_CredMessageLocal"] = "Enter your local Windows account password (not Windows Hello PIN) to sign in to the local Child Session.",
-        ["Child_BlankPasswordBlocked"] = "Your Windows account has no password. Windows only lets passwordless accounts sign in at the physical console, so the Child Session (a local Remote Desktop sign-in) cannot start. Set a password for this account (Settings > Accounts > Sign-in options > Password) and try again.",
+        ["Child_BlankPasswordBlocked"] = "Your Windows account has no password. Windows only lets passwordless accounts sign in at the physical console, so the Child Session (a local Remote Desktop sign-in) cannot start. Set a password for this account (Settings > Accounts > Sign-in options > Password), or click Connect on the Child Session page and choose to allow passwordless sign-in.",
+        ["Child_BlankPasswordPromptTitle"] = "Account Has No Password",
+        ["Child_BlankPasswordPromptMessage"] = "Your Windows account has no password, and Windows blocks passwordless accounts from Remote Desktop sign-in, which the Child Session uses.\n\nRecommended: set a password (Settings > Accounts > Sign-in options > Password) and connect again.\n\nOr OK-Manager can turn off the Windows policy \"Accounts: Limit local account use of blank passwords to console logon only\". Warning: this lowers security. Other devices on your network could then sign in to passwordless accounts on this PC (for example through file sharing) without a password. You can turn the policy back on from the Child Session page at any time.\n\nAllow passwordless sign-in and connect now?",
+        ["Child_BlankPasswordAllowBtn"] = "Allow and Connect",
+        ["Child_BlankPasswordAllowedLog"] = "Turned off the Windows policy that limits blank-password accounts to console logon (LimitBlankPasswordUse = 0) at the user's request.",
+        ["Child_BlankPasswordRestoredLog"] = "Turned the Windows policy that limits blank-password accounts to console logon back on (LimitBlankPasswordUse = 1).",
+        ["Child_BlankPasswordPolicyFailed"] = "Failed to change the blank-password sign-in policy: {0}",
+        ["Child_BlankPasswordAllowedNotice"] = "Passwordless accounts are allowed to sign in remotely on this PC (needed for the Child Session without a password). This lowers security; turn it back off if you set a password or stop using the Child Session.",
+        ["Child_BlankPasswordRestoreBtn"] = "Block Passwordless Remote Sign-In Again",
 
         // Emulator
         ["Emulator_Title"] = "Emulator Manager",

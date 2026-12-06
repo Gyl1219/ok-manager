@@ -219,6 +219,14 @@ public sealed class ChildSessionSupportTests
     }
 
     [Fact]
+    public void BlankPasswordBlockedException_IsInvalidOperationWithLocalizedMessage()
+    {
+        var ex = new BlankPasswordBlockedException();
+        Assert.IsAssignableFrom<InvalidOperationException>(ex);
+        Assert.Equal(ScriptManager.Core.Localization.Loc.Get("Child_BlankPasswordBlocked"), ex.Message);
+    }
+
+    [Fact]
     public void ResolveCurrentRdpUser_ReturnsNonEmptyUserName()
     {
         var (_, userName) = RdpChildSessionHost.ResolveCurrentRdpUser();

@@ -171,6 +171,10 @@ public partial class ChildSessionViewModel : ViewModelBase
     [ObservableProperty]
     private string _statusMessage;
 
+    /// <summary>True when the user let passwordless accounts sign in to the Child Session (LimitBlankPasswordUse = 0).</summary>
+    [ObservableProperty]
+    private bool _isBlankPasswordRemoteLogonAllowed;
+
     public bool IsConnected => ConnectionState == ChildSessionConnectionState.Connected;
     public bool CanConnect => IsSystemVersionSupported && ConnectionState is ChildSessionConnectionState.Disconnected or ChildSessionConnectionState.Error;
     public bool CanDisconnect => ConnectionState is ChildSessionConnectionState.Connected or ChildSessionConnectionState.Connecting;
@@ -194,6 +198,7 @@ public partial class ChildSessionViewModel : ViewModelBase
     public Func<Task>? RepairEnvironmentHandler { get; set; }
     public Func<Task>? ConnectHandler { get; set; }
     public Func<Task>? DisconnectHandler { get; set; }
+    public Func<Task>? RestoreBlankPasswordRestrictionHandler { get; set; }
     public Action<bool>? SetPreviewVisibilityHandler { get; set; }
 
     partial void OnSelectedResolutionChanged(ChildSessionResolutionPreset value)
@@ -274,6 +279,15 @@ public partial class ChildSessionViewModel : ViewModelBase
         if (DisconnectHandler is not null)
         {
             await DisconnectHandler();
+        }
+    }
+
+    [RelayCommand]
+    private async Task RestoreBlankPasswordRestrictionAsync()
+    {
+        if (RestoreBlankPasswordRestrictionHandler is not null)
+        {
+            await RestoreBlankPasswordRestrictionHandler();
         }
     }
 

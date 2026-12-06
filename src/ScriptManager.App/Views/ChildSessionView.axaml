@@ -94,6 +94,13 @@
                                 Command="{Binding HidePreviewCommand}"
                                 IsEnabled="{Binding IsConnected}" />
                     </WrapPanel>
+
+                    <StackPanel Spacing="6" IsVisible="{Binding IsBlankPasswordRemoteLogonAllowed}">
+                        <TextBlock Text="{Binding [Child_BlankPasswordAllowedNotice], Source={x:Static loc:Loc.Instance}}"
+                                   Classes="muted" TextWrapping="Wrap" />
+                        <Button Content="{Binding [Child_BlankPasswordRestoreBtn], Source={x:Static loc:Loc.Instance}}"
+                                Command="{Binding RestoreBlankPasswordRestrictionCommand}" />
+                    </StackPanel>
                 </StackPanel>
             </Border>
         </StackPanel>

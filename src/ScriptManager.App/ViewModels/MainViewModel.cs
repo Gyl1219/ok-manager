@@ -457,6 +457,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         ChildSessionVm.RepairEnvironmentHandler = RepairChildEnvironmentAsync;
         ChildSessionVm.ConnectHandler = ConnectChildSessionAsync;
         ChildSessionVm.DisconnectHandler = DisconnectChildSessionAsync;
+        ChildSessionVm.RestoreBlankPasswordRestrictionHandler = RestoreBlankPasswordRestrictionAsync;
+        ChildSessionVm.IsBlankPasswordRemoteLogonAllowed = _childController.IsBlankPasswordRemoteLogonAllowed;
         ChildSessionVm.SetPreviewVisibilityHandler = visible => _childController.SetPreviewVisible(visible);
 
         _childController.StateChanged += (state, msg) =>
@@ -1190,7 +1192,12 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     private async Task RefreshChildEnvironmentAsync()
     {
         var status = await Task.Run(() => _childController.CheckEnvironment());
-        await Dispatcher.UIThread.InvokeAsync(() => ChildSessionVm.ApplyEnvironmentStatus(status));
+        var blankAllowed = _childController.IsBlankPasswordRemoteLogonAllowed;
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            ChildSessionVm.ApplyEnvironmentStatus(status);
+            ChildSessionVm.IsBlankPasswordRemoteLogonAllowed = blankAllowed;
+        });
     }
 
     private async Task RepairChildEnvironmentAsync()
@@ -1262,7 +1269,9 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private async Task ConnectChildSessionAsync()
+    private async Task ConnectChildSessionAsync() => await ConnectChildSessionAsync(allowBlankPasswordPrompt: true);
+
+    private async Task ConnectChildSessionAsync(bool allowBlankPasswordPrompt)
     {
         ChildSessionVm.ConnectionState = ChildSessionConnectionState.Connecting;
         ChildSessionVm.StatusMessage = Loc.Get("Main_ChildConnecting");
@@ -1273,6 +1282,32 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             ChildSessionVm.ConnectionState = ChildSessionConnectionState.Connected;
             ChildSessionVm.StatusMessage = Loc.Get("Main_ChildConnected");
         }
+        catch (BlankPasswordBlockedException ex) when (allowBlankPasswordPrompt && ShowConfirmHandler is not null)
+        {
+            ChildSessionVm.ConnectionState = ChildSessionConnectionState.Error;
+            ChildSessionVm.StatusMessage = ex.Message;
+            _logHub.LogWarning("child-session", $"子会话连接失败: {ex.Message}", "子会话");
+
+            // Passwordless account: offer to lift the "blank passwords at console only" policy.
+            var allow = await Dispatcher.UIThread.InvokeAsync(() =>
+                ShowConfirmHandler(
+                    Loc.Get("Child_BlankPasswordPromptTitle"),
+                    Loc.Get("Child_BlankPasswordPromptMessage"),
+                    Loc.Get("Child_BlankPasswordAllowBtn")));
+            if (!allow)
+                return;
+
+            var (success, message) = _childController.SetBlankPasswordRemoteLogonAllowed(true);
+            ChildSessionVm.IsBlankPasswordRemoteLogonAllowed = _childController.IsBlankPasswordRemoteLogonAllowed;
+            if (!success)
+            {
+                ChildSessionVm.StatusMessage = message;
+                StatusBarText = message;
+                return;
+            }
+
+            await ConnectChildSessionAsync(allowBlankPasswordPrompt: false);
+        }
         catch (Exception ex)
         {
             ChildSessionVm.ConnectionState = ChildSessionConnectionState.Error;
@@ -1280,6 +1315,14 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             _logHub.LogError("child-session", $"子会话连接失败: {ex.Message}", "子会话");
             await TryPromptRepairChildSessionIfNeededAsync();
         }
+    }
+
+    private async Task RestoreBlankPasswordRestrictionAsync()
+    {
+        var (_, message) = await Task.Run(() => _childController.SetBlankPasswordRemoteLogonAllowed(false));
+        ChildSessionVm.IsBlankPasswordRemoteLogonAllowed = _childController.IsBlankPasswordRemoteLogonAllowed;
+        ChildSessionVm.StatusMessage = message;
+        StatusBarText = message;
     }
 
     private async Task DisconnectChildSessionAsync()

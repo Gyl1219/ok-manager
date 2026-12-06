@@ -309,6 +309,32 @@ public sealed class ChildSessionController : IChildSessionController, IDisposabl
 
     public void SetPreviewVisible(bool visible) => _rdpHost.SetPreviewVisible(visible);
 
+    public bool IsBlankPasswordRemoteLogonAllowed => !RdpChildSessionHost.IsBlankPasswordRemoteLogonBlocked();
+
+    /// <summary>
+    /// Turns the LimitBlankPasswordUse policy off or back on. Only called after the user
+    /// confirmed it, since allowing blank-password network logons lowers the machine's security.
+    /// </summary>
+    public (bool Success, string Message) SetBlankPasswordRemoteLogonAllowed(bool allowed)
+    {
+        try
+        {
+            RdpChildSessionHost.SetBlankPasswordRemoteLogonAllowed(allowed);
+            var msg = Loc.Get(allowed ? "Child_BlankPasswordAllowedLog" : "Child_BlankPasswordRestoredLog");
+            if (allowed)
+                _logs.LogWarning("child-session", msg, "子会话");
+            else
+                _logs.LogInfo("child-session", msg, "子会话");
+            return (true, msg);
+        }
+        catch (Exception ex)
+        {
+            var msg = Loc.Format("Child_BlankPasswordPolicyFailed", ex.Message);
+            _logs.LogError("child-session", msg, "子会话");
+            return (false, msg);
+        }
+    }
+
     public void Dispose()
     {
         if (_disposed) return;

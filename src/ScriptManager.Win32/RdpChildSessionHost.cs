@@ -54,7 +54,7 @@ public sealed class RdpChildSessionHost : IDisposable
             {
                 // A blank password saved while the policy was off no longer works: drop it.
                 TryDeleteGenericCredential(ManagedLoopbackCredentialTarget);
-                throw new InvalidOperationException(Loc.Get("Child_BlankPasswordBlocked"));
+                throw new BlankPasswordBlockedException();
             }
 
             return Task.FromResult<RdpLoopbackCredential?>(
@@ -76,7 +76,7 @@ public sealed class RdpChildSessionHost : IDisposable
 
             if (ShouldRejectBlankPassword(prompted.Value.Password, IsBlankPasswordRemoteLogonBlocked()))
             {
-                throw new InvalidOperationException(Loc.Get("Child_BlankPasswordBlocked"));
+                throw new BlankPasswordBlockedException();
             }
 
             return new RdpLoopbackCredential(
@@ -419,6 +419,19 @@ public sealed class RdpChildSessionHost : IDisposable
         {
             return true;
         }
+    }
+
+    /// <summary>
+    /// Writes LimitBlankPasswordUse. Allowing blank-password remote logons lets passwordless
+    /// local accounts start the Child Session, but also lets other devices on the network sign
+    /// in to them over SMB and other network logons, so only call it after the user agreed.
+    /// Requires administrator rights; takes effect without a restart.
+    /// </summary>
+    public static void SetBlankPasswordRemoteLogonAllowed(bool allowed)
+    {
+        using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Lsa", writable: true)
+            ?? throw new InvalidOperationException(@"HKLM\SYSTEM\CurrentControlSet\Control\Lsa not found.");
+        key.SetValue("LimitBlankPasswordUse", allowed ? 0 : 1, RegistryValueKind.DWord);
     }
 
     public static bool EvaluateLimitBlankPasswordUseValue(object? rawValue) => rawValue switch
@@ -1312,3 +1325,10 @@ public sealed class RdpChildSessionHost : IDisposable
         }
     }
 }
+
+/// <summary>
+/// The account has no password and Windows' LimitBlankPasswordUse policy refuses blank-password
+/// remote logons, so the loopback Child Session sign-in cannot succeed.
+/// </summary>
+public sealed class BlankPasswordBlockedException()
+    : InvalidOperationException(Loc.Get("Child_BlankPasswordBlocked"));
