@@ -3,6 +3,23 @@
 Each release has a `## vX.Y.Z (YYYY-MM-DD)` section. The release workflow copies the section of the
 tagged version into the GitHub release notes, and OK-Manager shows it as the update notes.
 
+## v0.1.23 (2026-12-07)
+- Added AALC (AhabAssistantLimbusCompany, Limbus Company). The queue starts the tasks selected in AALC, then closes the game and AALC when done.
+- Added BAAH (Blue Archive Auto Helper). The queue runs every task of the most recently saved BAAH config and ends the run when it finishes.
+- Added the `environmentVariables` manifest field: environment variables set for the project's program.
+- Redesigned the project page: Start Queue is on the right of the queue panel; each card shows Run now, a new GitHub button and "⋯" next to its queue switch, and its queue options only while the project is in the queue.
+- The window and the project page open faster: release builds are now precompiled (ReadyToRun), and the project list fades in once loaded.
+- Updating a project from MirrorChyan now downloads an incremental package when one is available, instead of the full package every time.
+- Fixed updates failing with "Access to the path is denied" on hidden, system or read-only files (such as ALAS's `toolkit\Git\dev\fd`).
+- The install progress window no longer blocks the main window, so it can be moved or minimized during a long download.
+- The Child Session is no longer blocked on Windows Home editions.
+- When the Windows account has no password and Windows blocks blank-password sign-ins, Connect offers to allow them (with a warning) and shows a button to turn this back off.
+- Fixed the queue waiting forever after a script closed its game but left the game launcher running (OK-NTE), or left an adb server running (ALAS).
+- Run reports capture only the game window. Scripts in the Child Session start once its desktop is ready.
+- Fixed garbled logs for ALAS and ZenlessZoneZero-OneDragon.
+- Child Session error 516 now explains that the Remote Desktop service could not be reached, and names a replaced Remote Desktop service DLL (such as RDP Wrapper).
+- OK-WW installed with pyappify no longer fails every update check when git is not installed.
+
 ## v0.1.22 (2026-12-06)
 - Added a Scheduling tab: run the queue every day at a set time, and wake the PC from sleep or hibernation shortly before it (the page checks Windows' "Allow wake timers" setting and can turn it on).
 - After the queue finishes, the PC can sleep, hibernate or shut down after a countdown you can cancel; this can be limited to automatic runs. The old "Shutdown PC after all tasks done" setting carries over as Shut down.
