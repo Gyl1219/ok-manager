@@ -125,6 +125,31 @@ public class GameProcessTreeTests
         Assert.Equal("helper.exe (PID 6)", ProcessJobExtensions.DescribeProcesses(reported[0]));
     }
 
+    [Fact]
+    public async Task Wait_does_not_wait_for_an_adb_server_the_script_started()
+    {
+        // ALAS exited after starting the adb server ("daemon started successfully"); the server never exits.
+        var job = new FakeJob(new[] { P(30, 5, @"I:\BLHX\AzurLaneAutoScript\toolkit\Lib\site-packages\adbutils\binaries\adb.exe") });
+        var reported = new List<IReadOnlyList<JobProcessInfo>>();
+
+        var left = await job.WaitForScriptProcessesExitAsync(new GameProcessTracker(null), reported.Add, CancellationToken.None)
+            .WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(new[] { 30 }, left.Select(p => p.Id));
+        Assert.Empty(reported);
+    }
+
+    [Theory]
+    [InlineData(@"C:\platform-tools\adb.exe", true)]
+    [InlineData(@"D:\Nox\bin\nox_adb.exe", true)]
+    [InlineData(@"C:\Program Files\BlueStacks_nxt\HD-Adb.exe", true)]
+    [InlineData(@"C:\a\python.exe", false)]
+    [InlineData(null, false)]
+    public void Background_services_are_recognized_by_name(string? path, bool expected)
+    {
+        Assert.Equal(expected, BackgroundServiceProcesses.IsBackgroundService(path));
+    }
+
     private sealed class FakeJob(params IReadOnlyList<JobProcessInfo>[] snapshots) : IProcessJob
     {
         private int _next;

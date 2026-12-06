@@ -37,6 +37,14 @@ public sealed class ReleaseResolverService
     }
 
     /// <summary>
+    /// The pyappify app to update incrementally with git, or null to download the package instead.
+    /// The git update needs Git for Windows; without it the project's normal download source is used
+    /// (OK-WW installs from a pyappify package even on PCs without git).
+    /// </summary>
+    public PyAppifyApp? FindGitUpdatableApp(ScriptManifest manifest)
+        => GitCli.IsAvailable() ? FindIncrementalApp(manifest) : null;
+
+    /// <summary>
     /// Reads the installed version from a local pyappify app.json when available.
     /// </summary>
     public string? TryReadLocalInstalledVersion(ScriptManifest manifest)
@@ -112,7 +120,7 @@ public sealed class ReleaseResolverService
         {
             DownloadSourceType.MirrorChyan => _mirrorChyan.CheckLatestReleaseAsync(manifest, currentVersion: null, cancellationToken),
             DownloadSourceType.GitCheckout => _gitCheckout.CheckLatestAsync(manifest, cancellationToken),
-            DownloadSourceType.GitHubRelease or DownloadSourceType.Local when FindIncrementalApp(manifest) is { } app
+            DownloadSourceType.GitHubRelease or DownloadSourceType.Local when FindGitUpdatableApp(manifest) is { } app
                 => _pyAppify.CheckLatestAsync(manifest, app, cancellationToken),
             DownloadSourceType.Local => CheckLocalLatestReleaseAsync(manifest, cancellationToken),
             _ => _gitHub.CheckLatestReleaseAsync(manifest, cancellationToken)

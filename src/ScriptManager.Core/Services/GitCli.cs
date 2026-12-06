@@ -25,6 +25,30 @@ public static class GitCli
         }
     }
 
+    /// <summary>True when git is on PATH (git.exe or git.cmd), so git-based updates can run.</summary>
+    public static bool IsAvailable() => IsOnPath(Environment.GetEnvironmentVariable("PATH"));
+
+    public static bool IsOnPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return false;
+
+        foreach (var dir in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            try
+            {
+                var folder = dir.Trim('"');
+                if (File.Exists(Path.Combine(folder, "git.exe")) || File.Exists(Path.Combine(folder, "git.cmd")))
+                    return true;
+            }
+            catch (ArgumentException)
+            {
+                // Invalid PATH entry.
+            }
+        }
+        return false;
+    }
+
     /// <summary>Runs git and throws with its last output lines when it fails; returns stdout.</summary>
     public static async Task<string> CheckedAsync(
         string workingDirectory,

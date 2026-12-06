@@ -30,7 +30,7 @@
   "queueArguments": "-u alas.py",
   "queueCompletionPattern": "Wait until \\d{4}-\\d{2}-\\d{2}",
   "workingDirectory": ".",
-  "outputEncoding": "utf-8",
+  "outputEncoding": "ansi",
   "requiresAdmin": false,
   "supportsChildSession": false,
   "defaultSessionMode": "MainDesktop"

@@ -573,7 +573,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 }
                 installedVersion = await _gitCheckoutService.GetCurrentVersionAsync(checkout, ct);
             }
-            else if (_releaseService.FindIncrementalApp(item.Manifest) is { } pyApp)
+            else if (_releaseService.FindGitUpdatableApp(item.Manifest) is { } pyApp)
             {
                 // Installed from GitHub or Local pyappify: update incrementally with git instead of downloading the package.
                 var release = item.LatestRelease is { AssetName: "pyappify" } known

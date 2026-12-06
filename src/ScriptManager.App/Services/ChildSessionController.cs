@@ -165,7 +165,7 @@ public sealed class ChildSessionController : IChildSessionController, IDisposabl
 
                 if (_rdpHost.State is ChildSessionConnectionState.Disconnected or ChildSessionConnectionState.Error)
                 {
-                    throw new InvalidOperationException("RDP 子会话连接已中断或认证失败，请重试。");
+                    throw new InvalidOperationException(DescribeConnectFailure());
                 }
 
                 await Task.Delay(400, cancellationToken).ConfigureAwait(false);
@@ -308,6 +308,18 @@ public sealed class ChildSessionController : IChildSessionController, IDisposabl
     }
 
     public void SetPreviewVisible(bool visible) => _rdpHost.SetPreviewVisible(visible);
+
+    private string DescribeConnectFailure()
+    {
+        if (_rdpHost.LastDisconnectReason != RdpChildSessionHost.SocketConnectFailedReason)
+            return "RDP 子会话连接已中断或认证失败，请重试。";
+
+        // 516: the client never reached the Remote Desktop service, so it is not a password problem.
+        var dll = ChildSessionEnvironmentService.ReadTermServiceDll();
+        return dll is not null && !ChildSessionEnvironmentService.IsNativeTermServiceDll(dll, Environment.SystemDirectory)
+            ? Loc.Format("Child_DiagTermServiceDllReplaced", dll)
+            : Loc.Get("Child_ConnectSocketFailed");
+    }
 
     public bool IsBlankPasswordRemoteLogonAllowed => !RdpChildSessionHost.IsBlankPasswordRemoteLogonBlocked();
 

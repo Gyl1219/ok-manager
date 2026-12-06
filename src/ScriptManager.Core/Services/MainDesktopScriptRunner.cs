@@ -160,16 +160,16 @@ public sealed class MainDesktopScriptRunner : IScriptSessionRunner, IDisposable
                 if (active.Job is { ActiveProcessCount: > 0 } job)
                 {
                     _logs.LogInfo(manifest.Id, $"启动器已退出（退出码 {process.ExitCode}），等待其子进程结束...", "运行器");
-                    var game = await job.WaitForScriptProcessesExitAsync(
+                    var leftRunning = await job.WaitForScriptProcessesExitAsync(
                         gameTracker,
                         waiting => _logs.LogInfo(manifest.Id, $"仍在等待脚本进程退出：{ProcessJobExtensions.DescribeProcesses(waiting)}", "运行器"),
                         active.Cts.Token).ConfigureAwait(false);
-                    if (game.Count > 0)
+                    if (leftRunning.Count > 0)
                     {
-                        // The script left the game running; closing the job must not kill it.
+                        // The script left the game or a background service (adb) running; closing the job must not kill it.
                         job.KeepProcessesOnClose();
-                        var names = string.Join("、", game.Select(p => Path.GetFileName(p.ExecutablePath ?? $"PID {p.Id}")).Distinct());
-                        _logs.LogInfo(manifest.Id, $"脚本进程已全部退出，游戏进程保持运行：{names}。", "运行器");
+                        var names = string.Join("、", leftRunning.Select(p => Path.GetFileName(p.ExecutablePath ?? $"PID {p.Id}")).Distinct());
+                        _logs.LogInfo(manifest.Id, $"脚本进程已全部退出，以下游戏或后台服务进程保持运行：{names}。", "运行器");
                     }
                 }
             }

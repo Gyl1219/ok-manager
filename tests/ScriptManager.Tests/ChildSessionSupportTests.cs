@@ -46,6 +46,22 @@ public sealed class ChildSessionSupportTests
         Assert.True(ChildSessionEnvironmentService.EvaluateSystemSupport(is64Bit: true, Win11, hasChildSessionApi: true));
     }
 
+    [Theory]
+    [InlineData(@"C:\Windows\System32\termsrv.dll", true)]
+    [InlineData(@"c:\windows\system32\TERMSRV.DLL", true)]
+    [InlineData(@"C:\Program Files\RDP Wrapper\rdpwrap.dll", false)]
+    [InlineData(@"C:\Windows\System32\rdpwrap.dll", false)]
+    public void IsNativeTermServiceDll_DetectsReplacedServiceDll(string serviceDll, bool expected)
+    {
+        Assert.Equal(expected, ChildSessionEnvironmentService.IsNativeTermServiceDll(serviceDll, @"C:\Windows\System32"));
+    }
+
+    [Fact]
+    public void DescribeRdpServiceState_NamesTheServiceDll()
+    {
+        Assert.Contains("ServiceDll=", ChildSessionEnvironmentService.DescribeRdpServiceState());
+    }
+
     [Fact]
     public void CheckSystemSupport_AllowsThisMachine()
     {

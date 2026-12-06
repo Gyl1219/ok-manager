@@ -244,6 +244,10 @@ public sealed class ChildSessionEnvironmentService
         }
 
         var (termStatus, termRunning) = QueryService("TermService", diagnostics);
+
+        var termServiceDll = ReadTermServiceDll();
+        if (termServiceDll is not null && !IsNativeTermServiceDll(termServiceDll, Environment.SystemDirectory))
+            diagnostics.Add(Loc.Format("Child_DiagTermServiceDllReplaced", termServiceDll));
         var (schedStatus, schedRunning) = QueryService("Schedule", diagnostics);
 
         var rdpHardwareGpuEnabled = IsRdpHardwareGpuEnabled();
@@ -278,6 +282,93 @@ public sealed class ChildSessionEnvironmentService
             IsAgentConnected = isAgentConnected,
             DiagnosticMessages = diagnostics
         };
+    }
+
+    private const string TermServiceParametersSubKey = @"SYSTEM\CurrentControlSet\Services\TermService\Parameters";
+    private const string TerminalServerSubKey = @"SYSTEM\CurrentControlSet\Control\Terminal Server";
+
+    /// <summary>The Remote Desktop service's DLL (TermService\Parameters\ServiceDll), expanded; null when unreadable.</summary>
+    public static string? ReadTermServiceDll()
+    {
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(TermServiceParametersSubKey);
+            return key?.GetValue("ServiceDll") is string value && !string.IsNullOrWhiteSpace(value)
+                ? Environment.ExpandEnvironmentVariables(value.Trim())
+                : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// True when the Remote Desktop service runs Windows' own termsrv.dll. RDP Wrapper and similar
+    /// patches point ServiceDll at their own DLL; when they are outdated or half uninstalled the
+    /// Child Session fails every time (BetterGI's environment check flags the same).
+    /// </summary>
+    public static bool IsNativeTermServiceDll(string serviceDll, string systemDirectory)
+    {
+        try
+        {
+            var expected = Path.GetFullPath(Path.Combine(systemDirectory, "termsrv.dll"));
+            return string.Equals(Path.GetFullPath(serviceDll), expected, StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// One log line about the Remote Desktop service, written when a Child Session connection fails,
+    /// so a log shows what to look at: service state, ServiceDll, child sessions, port and policies.
+    /// </summary>
+    public static string DescribeRdpServiceState()
+    {
+        var parts = new List<string>();
+        try
+        {
+            using var sc = new ServiceController("TermService");
+            parts.Add($"TermService={FormatServiceStatus(sc.Status)}/{sc.StartType}");
+        }
+        catch (Exception ex)
+        {
+            parts.Add($"TermService=读取失败({ex.Message})");
+        }
+
+        var dll = ReadTermServiceDll();
+        parts.Add($"ServiceDll={dll ?? "读取失败"}"
+                  + (dll is not null && !IsNativeTermServiceDll(dll, Environment.SystemDirectory) ? "（非系统 termsrv.dll）" : string.Empty));
+
+        try
+        {
+            parts.Add(WTSIsChildSessionsEnabled(out var enabled) ? $"子会话={(enabled ? "已启用" : "未启用")}" : "子会话=查询失败");
+        }
+        catch
+        {
+            parts.Add("子会话=查询失败");
+        }
+
+        parts.Add($"RDP-Tcp 端口={ReadRegistryValue(TerminalServerSubKey + @"\WinStations\RDP-Tcp", "PortNumber") ?? "未设置"}");
+        parts.Add($"fDenyTSConnections={ReadRegistryValue(TerminalServerSubKey, "fDenyTSConnections") ?? "未设置"}"
+                  + $"（组策略 {ReadRegistryValue(TerminalServicesPolicySubKey, "fDenyTSConnections") ?? "未设置"}）");
+        parts.Add($"LimitBlankPasswordUse={ReadRegistryValue(@"SYSTEM\CurrentControlSet\Control\Lsa", "LimitBlankPasswordUse") ?? "未设置"}");
+        return string.Join("；", parts);
+    }
+
+    private static string? ReadRegistryValue(string subKey, string name)
+    {
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(subKey);
+            return key?.GetValue(name)?.ToString();
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     public static uint? TryGetChildSessionId()

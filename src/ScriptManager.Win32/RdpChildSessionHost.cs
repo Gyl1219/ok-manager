@@ -27,6 +27,12 @@ public sealed class RdpChildSessionHost : IDisposable
     private bool _isDisconnecting;
 
     public ChildSessionConnectionState State { get; private set; } = ChildSessionConnectionState.Disconnected;
+
+    /// <summary>The disconnect reason of the last unexpected disconnect (e.g. 516: socket connect failed), or null.</summary>
+    public int? LastDisconnectReason { get; private set; }
+
+    /// <summary>RDP disconnect reason 516 (disconnectReasonSocketConnectFailed).</summary>
+    public const int SocketConnectFailedReason = 516;
     public bool IsDesktopReady { get; private set; }
     public bool IsPreviewVisible { get; private set; }
 
@@ -221,7 +227,16 @@ public sealed class RdpChildSessionHost : IDisposable
                 var msg = _isDisconnecting
                     ? "子会话已断开连接。"
                     : $"子会话已断开（{detail}）。";
+                LastDisconnectReason = _isDisconnecting ? null : reason;
                 UpdateState(ChildSessionConnectionState.Disconnected, msg);
+                if (!_isDisconnecting && reason == SocketConnectFailedReason)
+                {
+                    // Log what to check: the Child Session never reached the Remote Desktop service.
+                    string state;
+                    try { state = ChildSessionEnvironmentService.DescribeRdpServiceState(); }
+                    catch (Exception ex) { state = ex.Message; }
+                    UpdateState(ChildSessionConnectionState.Disconnected, $"连接失败诊断：{state}");
+                }
             };
             _form.RdpFatalError += code =>
             {

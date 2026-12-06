@@ -31,9 +31,10 @@ public static class ProcessJobExtensions
     /// <summary>
     /// Waits until every script process in the job has exited. Launchers such as <c>ok-ww.cmd</c>
     /// start the real program and exit immediately, so the root process exiting does not mean the
-    /// script has finished. Processes of the game (see <see cref="GameProcessTracker"/>) are not
-    /// waited for: a script may start the game and leave it running, and the game would otherwise
-    /// keep the run going forever.
+    /// script has finished. Processes of the game (see <see cref="GameProcessTracker"/>) and
+    /// background services (see <see cref="BackgroundServiceProcesses"/>, e.g. the adb server) are
+    /// not waited for: a script may leave them running, and they would otherwise keep the run going
+    /// forever.
     /// </summary>
     /// <param name="tracker">
     /// The tracker that watched the job during the run, so a game launcher whose game the script
@@ -42,7 +43,7 @@ public static class ProcessJobExtensions
     /// <param name="reportWaiting">
     /// Called with the script processes still running when the wait starts, then once a minute.
     /// </param>
-    /// <returns>The game processes still running once the script processes have exited.</returns>
+    /// <returns>The game and background service processes still running once the script processes have exited.</returns>
     public static async Task<IReadOnlyList<JobProcessInfo>> WaitForScriptProcessesExitAsync(
         this IProcessJob job,
         GameProcessTracker tracker,
@@ -57,12 +58,15 @@ public static class ProcessJobExtensions
                 return Array.Empty<JobProcessInfo>();
 
             var game = tracker.Observe(processes);
-            if (game.Count == processes.Count)
+            var waitingFor = processes
+                .Where(p => !game.Contains(p.Id) && !BackgroundServiceProcesses.IsBackgroundService(p.ExecutablePath))
+                .ToList();
+            if (waitingFor.Count == 0)
                 return processes;
 
             if (reportWaiting is not null && DateTimeOffset.UtcNow >= nextReport)
             {
-                reportWaiting(processes.Where(p => !game.Contains(p.Id)).ToList());
+                reportWaiting(waitingFor);
                 nextReport = DateTimeOffset.UtcNow + WaitingReportInterval;
             }
 
@@ -80,6 +84,25 @@ public static class ProcessJobExtensions
     public static string DescribeProcesses(IEnumerable<JobProcessInfo> processes)
         => string.Join(", ", processes.Select(p =>
             $"{(string.IsNullOrEmpty(p.ExecutablePath) ? "?" : Path.GetFileName(p.ExecutablePath))} (PID {p.Id})"));
+}
+
+/// <summary>
+/// Long-lived background servers that scripts start on demand and never stop, such as the adb
+/// server (ALAS, MAA, M9A and NKAS start it to reach the emulator). Waiting for them would keep a
+/// run going forever after the script itself exited; they are left running instead, since other
+/// tools on the PC may be using them.
+/// </summary>
+public static class BackgroundServiceProcesses
+{
+    private static readonly HashSet<string> Names = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "adb.exe",        // Android platform-tools, adbutils, LDPlayer
+        "nox_adb.exe",    // Nox
+        "HD-Adb.exe",     // BlueStacks
+    };
+
+    public static bool IsBackgroundService(string? executablePath)
+        => !string.IsNullOrEmpty(executablePath) && Names.Contains(Path.GetFileName(executablePath));
 }
 
 /// <summary>

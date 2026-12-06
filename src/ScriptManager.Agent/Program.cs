@@ -262,7 +262,7 @@ internal static class Program
 
                 if (managed.Job is { ActiveProcessCount: > 0 } job)
                 {
-                    var game = await job.WaitForScriptProcessesExitAsync(
+                    var leftRunning = await job.WaitForScriptProcessesExitAsync(
                         gameTracker,
                         waiting => _ = SendAsync(new AgentMessage
                         {
@@ -273,8 +273,8 @@ internal static class Program
                             Message = $"仍在等待脚本进程退出：{ProcessJobExtensions.DescribeProcesses(waiting)}"
                         }),
                         managed.Cts.Token).ConfigureAwait(false);
-                    if (game.Count > 0)
-                        job.KeepProcessesOnClose(); // the script left the game running
+                    if (leftRunning.Count > 0)
+                        job.KeepProcessesOnClose(); // the script left the game or a background service (adb) running
                 }
             }
             catch (OperationCanceledException)

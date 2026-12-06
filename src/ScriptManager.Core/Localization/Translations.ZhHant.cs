@@ -296,6 +296,8 @@ internal static partial class Translations
         ["Child_UnsupportedAlertMessage"] = "您目前的系統（{0}）不支援 Windows 子工作階段功能。子工作階段需要 64 位元 Windows 10/11。",
         ["Child_DiagSystemUnsupported"] = "目前系統（{0}）不支援 Windows 子工作階段功能，需要 64 位元 Windows 10/11。",
         ["Child_DiagHomeEdition"] = "{0} 為家用版。家用版不能作為遠端桌面主機供其他電腦連線，但本機子工作階段通常仍可使用；如果連線失敗，請留意顯示的錯誤碼。",
+        ["Child_DiagTermServiceDllReplaced"] = "遠端桌面服務沒有使用 Windows 內建的 termsrv.dll，而是「{0}」，通常是 RDP Wrapper 等修補程式留下的。存在該修補程式時子工作階段無法連線：請解除安裝該修補程式，或將 HKLM\\SYSTEM\\CurrentControlSet\\Services\\TermService\\Parameters\\ServiceDll 改回 %SystemRoot%\\System32\\termsrv.dll，然後重新啟動電腦。",
+        ["Child_ConnectSocketFailed"] = "子工作階段無法連線到 Windows 遠端桌面服務（錯誤碼 516），這不是密碼問題。請確認「遠端桌面服務」（TermService）正在執行，且沒有被 RDP Wrapper 等工具修改，然後執行一鍵修復並重新啟動電腦。如果仍然失敗，請匯出日誌傳送給我們。",
         ["Child_CredCaptionMicrosoft"] = "OK-Manager — Microsoft 帳戶登入",
         ["Child_CredMessageMicrosoft"] = "請輸入您的 Microsoft 帳戶密碼（非 Windows Hello PIN 碼）以登入本機子工作階段。如果無法登入，請在「Windows 設定 → 帳戶 → 登入選項」中關閉「僅允許對此裝置上的 Microsoft 帳戶使用 Windows Hello 登入」，然後登出並使用 Microsoft 帳戶密碼重新登入一次。",
         ["Child_CredCaptionAzureAd"] = "OK-Manager — 公司或學校帳戶登入",
