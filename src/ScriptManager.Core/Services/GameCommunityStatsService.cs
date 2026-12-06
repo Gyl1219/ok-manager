@@ -124,15 +124,59 @@ public sealed class GameCommunityStatsService : IDisposable
     {
         var stars = await FetchStarsAsync(repo, cancellationToken).ConfigureAwait(false);
         var commits = await FetchCommitsAsync(repo, cancellationToken).ConfigureAwait(false);
-        if (stars is null && commits is null)
+        var downloads = await FetchDownloadsAsync(repo, cancellationToken).ConfigureAwait(false);
+        if (stars is null && commits is null && downloads is null)
             return null;
 
         return new GameCommunityStats
         {
             Repo = repo,
             Stars = stars,
-            Commits30d = commits
+            Commits30d = commits,
+            Downloads = downloads
         };
+    }
+
+    /// <summary>Total download count of the repository's release assets, over its first page of releases.</summary>
+    private async Task<long?> FetchDownloadsAsync(string repo, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var response = await SendAsync(
+                    $"https://api.github.com/repos/{repo}/releases?per_page=100",
+                    cancellationToken)
+                .ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+                return null;
+
+            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken)
+                .ConfigureAwait(false);
+            if (document.RootElement.ValueKind != JsonValueKind.Array)
+                return null;
+
+            long total = 0;
+            foreach (var release in document.RootElement.EnumerateArray())
+            {
+                if (!release.TryGetProperty("assets", out var assets) ||
+                    assets.ValueKind != JsonValueKind.Array)
+                {
+                    continue;
+                }
+
+                foreach (var asset in assets.EnumerateArray())
+                {
+                    if (asset.TryGetProperty("download_count", out var count) && count.TryGetInt64(out var n))
+                        total += n;
+                }
+            }
+
+            return total;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return null;
+        }
     }
 
     private async Task<int?> FetchStarsAsync(string repo, CancellationToken cancellationToken)
@@ -259,21 +303,24 @@ public sealed class GameCommunityStatsService : IDisposable
         public string Repo { get; set; } = string.Empty;
         public int? Stars { get; set; }
         public int? Commits30d { get; set; }
+        public long? Downloads { get; set; }
         public DateTimeOffset FetchedAt { get; set; }
 
         public GameCommunityStats ToStats() => new()
         {
             Repo = Repo,
             Stars = Stars,
-            Commits30d = Commits30d
+            Commits30d = Commits30d,
+            Downloads = Downloads
         };
     }
 }
 
-/// <summary>Community size (stars) and recent activity (commits in the last 30 days) of one repository.</summary>
+/// <summary>Community size (stars), recent activity (commits in the last 30 days) and downloads of one repository.</summary>
 public sealed class GameCommunityStats
 {
     public string Repo { get; init; } = string.Empty;
     public int? Stars { get; init; }
     public int? Commits30d { get; init; }
+    public long? Downloads { get; init; }
 }

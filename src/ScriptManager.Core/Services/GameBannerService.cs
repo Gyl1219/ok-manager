@@ -24,17 +24,32 @@ public sealed class GameBannerService : IDisposable
     public const string ApiBaseUrl = "https://starrailassistant.top/api/v1/activity";
     private const string ClientUserAgent = "OK-Manager";
 
+    /// <summary>TapTap's web API only answers with the app's own client marker.</summary>
+    private const string TapTapClientMarker = "V=1&PN=WebApp&LANG=zh_CN&VN_CODE=102&LOC=CN&PLT=PC&DS=Android";
+    private const string TapTapDetailUrl = "https://www.taptap.cn/webapiv2/app/v2/detail-by-id/";
+
     /// <summary>How long a fetched banner is reused before the feed is asked again.</summary>
     public static readonly TimeSpan CacheTtl = TimeSpan.FromHours(6);
 
     private readonly HttpClient _http;
     private readonly bool _ownsHttpClient;
     private readonly string _cacheDirectory;
+    private readonly Func<string, string?>? _taptapIdResolver;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
-    public GameBannerService(string cacheDirectory, HttpClient? httpClient = null)
+    /// <param name="cacheDirectory">Where fetched banners and their images are kept.</param>
+    /// <param name="taptapIdResolver">
+    /// Optional: maps a game code to its TapTap app id. When the SRA feed has no banner for a game
+    /// (or does not know it at all), that app's store banner is used instead.
+    /// </param>
+    /// <param name="httpClient">Optional injected client, for tests.</param>
+    public GameBannerService(
+        string cacheDirectory,
+        Func<string, string?>? taptapIdResolver = null,
+        HttpClient? httpClient = null)
     {
         _cacheDirectory = Path.GetFullPath(cacheDirectory);
+        _taptapIdResolver = taptapIdResolver;
         if (httpClient is not null)
         {
             _http = httpClient;
@@ -74,6 +89,18 @@ public sealed class GameBannerService : IDisposable
         }
 
         var banner = await FetchAsync(code, cancellationToken).ConfigureAwait(false);
+        if (banner is null || string.IsNullOrWhiteSpace(banner.CoverUrl))
+        {
+            // SRA has no banner for this game (or does not know it): fall back to its TapTap store banner.
+            var cover = await FetchTapTapCoverAsync(code, cancellationToken).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(cover))
+            {
+                banner = banner is null
+                    ? new GameBanner { GameCode = code, CoverUrl = cover }
+                    : banner with { CoverUrl = cover };
+            }
+        }
+
         if (banner is null)
         {
             // Keep whatever was cached before: a failed refresh must not blank the banner.
@@ -160,6 +187,58 @@ public sealed class GameBannerService : IDisposable
                     })
                     .ToList()
             };
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The store banner of the game's TapTap app, used when the SRA feed has no key art for it.
+    /// Null when no app id is configured for the code, or the store page cannot be read.
+    /// </summary>
+    private async Task<string?> FetchTapTapCoverAsync(string gameCode, CancellationToken cancellationToken)
+    {
+        var appId = _taptapIdResolver?.Invoke(gameCode)?.Trim();
+        if (string.IsNullOrWhiteSpace(appId))
+            return null;
+
+        try
+        {
+            using var request = new HttpRequestMessage(
+                HttpMethod.Get,
+                TapTapDetailUrl + Uri.EscapeDataString(appId));
+            request.Headers.TryAddWithoutValidation("X-UA", TapTapClientMarker);
+            request.Headers.Referrer = new Uri("https://www.taptap.cn/");
+
+            using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+                return null;
+
+            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            using var document = await JsonDocument
+                .ParseAsync(stream, cancellationToken: cancellationToken)
+                .ConfigureAwait(false);
+
+            if (!document.RootElement.TryGetProperty("data", out var data) ||
+                !data.TryGetProperty("banner", out var banner) ||
+                banner.ValueKind != JsonValueKind.Object)
+            {
+                return null;
+            }
+
+            foreach (var name in new[] { "original_url", "large_url", "url" })
+            {
+                if (banner.TryGetProperty(name, out var value) &&
+                    value.ValueKind == JsonValueKind.String &&
+                    !string.IsNullOrWhiteSpace(value.GetString()))
+                {
+                    return value.GetString()!.Trim();
+                }
+            }
+
+            return null;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -274,7 +353,7 @@ public sealed class GameBannerService : IDisposable
 }
 
 /// <summary>One game's current version, as the StarRailAssistant feed describes it.</summary>
-public sealed class GameBanner
+public sealed record GameBanner
 {
     public string GameCode { get; init; } = string.Empty;
     public string Version { get; init; } = string.Empty;
