@@ -43,7 +43,7 @@
   "arguments": "",
   "queueArguments": "--onedragon --close-game",
   "workingDirectory": "",
-  "outputEncoding": "utf-8",
+  "outputEncoding": "ansi",
   "gameWindow": {
     "process": "ZenlessZoneZero.exe"
   },

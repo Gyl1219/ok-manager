@@ -171,6 +171,26 @@ public sealed class ChildSessionController : IChildSessionController, IDisposabl
                 await Task.Delay(400, cancellationToken).ConfigureAwait(false);
             }
 
+            // Wait until the child session desktop has completed logon (OnLoginComplete) before
+            // launching the agent or dispatching scripts. Starting GUI launchers before the
+            // user profile and interactive desktop finish initializing can leave them hung.
+            var desktopDeadline = DateTimeOffset.UtcNow.AddSeconds(15);
+            while (!_rdpHost.IsDesktopReady && DateTimeOffset.UtcNow < desktopDeadline)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (_rdpHost.State is ChildSessionConnectionState.Disconnected or ChildSessionConnectionState.Error)
+                {
+                    throw new InvalidOperationException("RDP 子会话连接已中断或认证失败，请重试。");
+                }
+
+                await Task.Delay(200, cancellationToken).ConfigureAwait(false);
+            }
+
+            if (!_rdpHost.IsDesktopReady)
+            {
+                _logs.LogWarning("child-session", $"等待子会话 #{childSessionId.Value} 桌面就绪超时，继续尝试启动子会话代理。", "子会话");
+            }
+
             _logs.LogInfo("child-session", $"子会话 #{childSessionId.Value} 已就绪，正在启动子会话代理...", "子会话");
 
             var currentExe = Environment.ProcessPath ?? Process.GetCurrentProcess().MainModule?.FileName ?? string.Empty;
@@ -257,7 +277,7 @@ public sealed class ChildSessionController : IChildSessionController, IDisposabl
                 _logs.LogInfo("child-session", $"已请求注销并关闭子会话 #{childSessionId.Value}。", "子会话");
             }
 
-            var deadline = DateTimeOffset.UtcNow.AddSeconds(3);
+            var deadline = DateTimeOffset.UtcNow.AddSeconds(8);
             while (DateTimeOffset.UtcNow < deadline && ChildSessionEnvironmentService.TryGetChildSessionId() == childSessionId.Value)
             {
                 await Task.Delay(200).ConfigureAwait(false);

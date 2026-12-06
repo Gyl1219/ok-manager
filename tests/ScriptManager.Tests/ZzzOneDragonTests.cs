@@ -43,7 +43,7 @@ public sealed class ZzzOneDragonTests : IDisposable
         Assert.True(zzz.SupportsDesktop);
         Assert.True(zzz.SupportsChildSession);
         Assert.Equal(ExecutionSessionMode.ChildSession, zzz.DefaultSessionMode);
-        Assert.Equal("utf-8", zzz.OutputEncoding);
+        Assert.Equal("ansi", zzz.OutputEncoding);
         Assert.Equal("ZenlessZoneZero.exe", zzz.GameWindow?.Process);
         Assert.Equal("OneDragon-RuntimeLauncher.exe", zzz.Executable);
         Assert.Equal(new[] { "OneDragon-Launcher.exe" }, zzz.AlternateExecutables);
@@ -167,6 +167,34 @@ public sealed class ZzzOneDragonTests : IDisposable
         var runtimeDetected = InstalledAppDiscoveryService.MatchShortcutsToCatalog(catalog, runtimeShortcuts);
         var runtimeMatch = Assert.Single(runtimeDetected, d => d.ScriptId == "zzz-od");
         Assert.Equal(runtimeDir, runtimeMatch.InstallDirectory);
+    }
+
+    [Fact]
+    public void ProcessOutputEncoding_ResolvesUtf8AnsiGbkAndUnknown()
+    {
+        var utf8 = ProcessOutputEncoding.Resolve("utf-8", out var unknownUtf8);
+        Assert.False(unknownUtf8);
+        Assert.NotNull(utf8);
+        Assert.Equal(65001, utf8!.CodePage);
+        Assert.Empty(utf8.GetPreamble());
+
+        var gbk = ProcessOutputEncoding.Resolve("gbk", out var unknownGbk);
+        Assert.False(unknownGbk);
+        Assert.NotNull(gbk);
+        Assert.Equal(936, gbk!.CodePage);
+
+        var ansi = ProcessOutputEncoding.Resolve("ansi", out var unknownAnsi);
+        Assert.False(unknownAnsi);
+        Assert.NotNull(ansi);
+        Assert.True(ansi!.CodePage > 0);
+
+        var empty = ProcessOutputEncoding.Resolve(" ", out var unknownEmpty);
+        Assert.False(unknownEmpty);
+        Assert.Null(empty);
+
+        var bad = ProcessOutputEncoding.Resolve("not-a-real-encoding-xyz", out var unknownBad);
+        Assert.True(unknownBad);
+        Assert.Null(bad);
     }
 
     public void Dispose()

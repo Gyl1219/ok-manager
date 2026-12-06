@@ -27,6 +27,7 @@ public sealed class RdpChildSessionHost : IDisposable
     private bool _isDisconnecting;
 
     public ChildSessionConnectionState State { get; private set; } = ChildSessionConnectionState.Disconnected;
+    public bool IsDesktopReady { get; private set; }
     public bool IsPreviewVisible { get; private set; }
 
     public event Action<ChildSessionConnectionState, string>? StateChanged;
@@ -104,6 +105,7 @@ public sealed class RdpChildSessionHost : IDisposable
             try
             {
                 _isDisconnecting = false;
+                IsDesktopReady = false;
                 UpdateState(ChildSessionConnectionState.Connecting, "正在连接本地回环 RDP 子会话...");
 
                 var targetWidth = width;
@@ -120,6 +122,7 @@ public sealed class RdpChildSessionHost : IDisposable
                 PreviewVisibilityChanged?.Invoke(showPreview);
                 if (reused)
                 {
+                    IsDesktopReady = true;
                     UpdateState(ChildSessionConnectionState.Connected, "复用已连接的本地回环 RDP 子会话。");
                 }
                 tcs.TrySetResult();
@@ -150,6 +153,7 @@ public sealed class RdpChildSessionHost : IDisposable
                 try
                 {
                     _isDisconnecting = true;
+                    IsDesktopReady = false;
                     _form.DisconnectChildSession();
                     IsPreviewVisible = false;
                     PreviewVisibilityChanged?.Invoke(false);
@@ -201,9 +205,14 @@ public sealed class RdpChildSessionHost : IDisposable
             _form = new RdpHostForm(clsid);
             _form.DiagnosticLog += msg => UpdateState(State, msg);
             _form.RdpConnected += () => UpdateState(ChildSessionConnectionState.Connected, "本地回环 RDP 子会话已连接。");
-            _form.RdpLoginComplete += () => UpdateState(ChildSessionConnectionState.Connected, "子会话桌面已就绪。");
+            _form.RdpLoginComplete += () =>
+            {
+                IsDesktopReady = true;
+                UpdateState(ChildSessionConnectionState.Connected, "子会话桌面已就绪。");
+            };
             _form.RdpDisconnected += (reason, extReason, desc) =>
             {
+                IsDesktopReady = false;
                 IsPreviewVisible = false;
                 PreviewVisibilityChanged?.Invoke(false);
                 var detail = string.IsNullOrWhiteSpace(desc)
@@ -216,6 +225,7 @@ public sealed class RdpChildSessionHost : IDisposable
             };
             _form.RdpFatalError += code =>
             {
+                IsDesktopReady = false;
                 UpdateState(ChildSessionConnectionState.Error, $"RDP 严重错误（错误码 {code}）。");
             };
             _form.UserHidPreview += () =>

@@ -74,6 +74,7 @@ public sealed class MainDesktopScriptRunner : IScriptSessionRunner, IDisposable
             else
             {
                 psi.UseShellExecute = false;
+                psi.RedirectStandardInput = true;
                 psi.RedirectStandardOutput = true;
                 psi.RedirectStandardError = true;
                 psi.CreateNoWindow = true;
@@ -127,6 +128,7 @@ public sealed class MainDesktopScriptRunner : IScriptSessionRunner, IDisposable
                     _logs.LogWarning(manifest.Id, $"Could not attach process to Windows Job Object: {ex.Message}", "Runner");
                 }
 
+                try { process.StandardInput.Close(); } catch { }
                 process.BeginOutputReadLine();
                 process.BeginErrorReadLine();
             }
@@ -230,20 +232,12 @@ public sealed class MainDesktopScriptRunner : IScriptSessionRunner, IDisposable
 
     private static System.Text.Encoding? ResolveOutputEncoding(ScriptManifest manifest, LogHubService logs)
     {
-        if (string.IsNullOrWhiteSpace(manifest.OutputEncoding))
-            return null;
-
-        try
-        {
-            var encoding = System.Text.Encoding.GetEncoding(manifest.OutputEncoding.Trim());
-            // Encoding.UTF8 writes a BOM preamble; decoding never needs one.
-            return encoding.CodePage == 65001 ? new System.Text.UTF8Encoding(false) : encoding;
-        }
-        catch (ArgumentException)
+        var encoding = ProcessOutputEncoding.Resolve(manifest.OutputEncoding, out var isUnknown);
+        if (isUnknown)
         {
             logs.LogWarning(manifest.Id, $"未知的输出编码「{manifest.OutputEncoding}」，改用系统默认编码。", "运行器");
-            return null;
         }
+        return encoding;
     }
 
     private static bool IsProcessElevated()
